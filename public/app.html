@@ -6047,7 +6047,8 @@ function openBudgetExcelSafe(pid){
  <strong>Accepted Excel format:</strong><br>
         Column <strong>Task</strong> or <strong>Description</strong> — task name<br>
         Column <strong>Start Date</strong> or <strong>Start</strong> — start date (DD/MM/YYYY)<br>
-        Column <strong>End Date</strong> or <strong>Due Date</strong> — end date
+        Column <strong>End Date</strong> or <strong>Due Date</strong> — end date<br>
+        Optional <strong>SpareTrack Ref</strong> (PM export from SpareTrack) — importing the same file again updates those tasks instead of adding duplicates
  </div>
  <div id="import-error-msg" style="display:none;color:#dc2626;font-size:12px;margin-top:8px;padding:8px;background:#fef2f2;border-radius:6px"></div>
  </div>
@@ -6184,6 +6185,8 @@ function processImportFile(file) {
       const nc = findColIdx(headers, 'notes','nota','remark');
       const prc = findColIdx(headers, 'priority', 'keutamaan');
       const asc = findColIdx(headers, 'assignee', 'pic', 'person in charge', 'ditugaskan', 'responsible');
+      // SpareTrack PM export: a stable id per PM job, so a re-import updates instead of duplicating
+      const rc = headers.findIndex(h => ['sparetrack ref','ref'].includes(String(h).toLowerCase().trim()));
       if (tc < 0) { showImportError('Task/Description column not found.'); return; }
       importParsedTasks = [];
       for (let i = headerRowIdx + 1; i < rows.length; i++) {
@@ -6205,6 +6208,7 @@ function processImportFile(file) {
           assigneeRaw,
           // If the name doesn't match a system user, keep it as an external assignee (not dropped)
           externalAssignee: (assigneeRaw && !matchedUid) ? assigneeRaw : '',
+          extRef: rc >= 0 ? String(row[rc]||'').trim() : '',
           include: true
         });
       }
@@ -6294,9 +6298,18 @@ async function confirmImportTasks() {
   if (!toImport.length) return;
   const btn = document.getElementById('import-confirm-btn');
   btn.disabled = true; btn.textContent = '⏳ Importing...';
-  let ok=0, fail=0;
+  let ok=0, fail=0, updated=0;
   for (const t of toImport) {
     try {
+      // Same SpareTrack PM job already in this project: move its dates / refresh its text only
+      if (t.extRef) {
+        const ex = await taskCol().where('extRef', '==', t.extRef).limit(1).get();
+        if (!ex.empty) {
+          await ex.docs[0].ref.update({ title: t.title, startDate: t.startDate||null, dueDate: t.dueDate||null,
+            description: [t.category, t.notes].filter(Boolean).join(' — ') || '' });
+          updated++; continue;
+        }
+      }
       await taskCol().add({
         title: t.title, status: 'todo', priority: t.priority || 'Medium',
         startDate: t.startDate||null, dueDate: t.dueDate||null,
@@ -6304,13 +6317,14 @@ async function confirmImportTasks() {
         externalAssignees: t.externalAssignee ? [t.externalAssignee] : [],
         description: [t.category, t.notes].filter(Boolean).join(' — ') || '',
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-        createdBy: CU?.uid||null, source: 'excel_import'
+        createdBy: CU?.uid||null, source: t.extRef ? 'sparetrack_pm' : 'excel_import',
+        ...(t.extRef ? { extRef: t.extRef } : {})
       });
       ok++;
     } catch(e) { fail++; }
   }
   btn.textContent = '✅ Import Tasks'; btn.disabled = false;
   closeImportExcelModal();
-  showToast(`✅ ${ok} tasks imported!${fail?' ⚠️ '+fail+' failed':''}`);
+  showToast(`✅ ${ok} tasks imported${updated?', '+updated+' updated':''}!${fail?' ⚠️ '+fail+' failed':''}`);
 }
 </script>

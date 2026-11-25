@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-25
+
+**Import Excel: PM schedule from SpareTrack**
+- SpareTrack → PM Schedule → **Export for VELOXA** makes a file this importer reads (Task / Start Date /
+  End Date / Category / Notes / Priority / Assignee / **SpareTrack Ref**).
+- New optional column **SpareTrack Ref**: importing a file again updates the task with the same ref in the
+  current project (title, dates, description; status and progress are kept) instead of adding a duplicate.
+  Stored on the task as `extRef`, with `source: 'sparetrack_pm'`.
+
 ## 2026-09-30
 
 **Gantt / Timeline**
