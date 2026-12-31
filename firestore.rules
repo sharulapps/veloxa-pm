@@ -69,7 +69,6 @@ service cloud.firestore {
           allow write: if isAuth() && isManager();
         }
         match /activity/{actId} { allow read, write: if isAuth(); }
-        match /docMeta/{docId}  { allow read, write: if isAuth(); }   // Docs tab: title / category / note per file
 
         // ── Project-level Chat ──
         match /chat/{msgId} {

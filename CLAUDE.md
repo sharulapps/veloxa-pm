@@ -30,7 +30,7 @@ Never put secrets or internal-only docs inside `public/`.
 - **Frontend:** plain HTML + vanilla JS + inline CSS. No framework, no build step, no bundler.
 - **Backend:** Firebase Auth + Firestore (compat SDK v10.12.0 via gstatic CDN). Project `veloxa-pm`, **Spark (free) plan — no PITR, no scheduled backups.** Firestore deletes are unrecoverable.
 - **Hosting:** Cloudflare Pages (`public/`).
-- **Worker:** `https://veloxa-email-worker.snsgoldresources.workers.dev` — email via Resend (`POST {type: welcome|reset|mom}`), R2 file storage (`/files`, `/upload`, `/delete`, bucket `veloxa`), AI proxy (`/ai`, Gemini `gemini-3.1-flash-lite`, secret `GEMINI_API_KEY`), AI agent (`/agent`, Gemini function calling, requires Firebase ID token). CORS allow-list must include every site origin (incl. `veloxa-manage.pages.dev`).
+- **Worker:** `https://veloxa-email-worker.snsgoldresources.workers.dev` — email via Resend (`POST {type: welcome|reset|mom}`), R2 file storage (`/files`, `/upload`, `/delete`, bucket `veloxa`), AI proxy (`/ai`, Gemini `gemini-3.1-flash-lite`, secret `GEMINI_API_KEY`), AI agent (`/agent`, Gemini function calling, requires Firebase ID token). Docs labels: `_labels/{projectId}.json` in R2, returned as `file.label` by `/files`, saved via `POST /filemeta` (Firebase ID token). Not in Firestore: the live rules reject new collections. CORS allow-list must include every site origin (incl. `veloxa-manage.pages.dev`).
 - **Libraries (CDN):** SheetJS 0.18.5, jsPDF 2.5.1, html2canvas 1.4.1, Chart.js 4.4.1. budget-excel.html loads Pyodide 0.27.7 from jsdelivr.
 
 ## Conventions
@@ -68,7 +68,6 @@ workspaces/{ws}/projects/{pid}            members: { uid: role }, color, monthly
      /amendments/{aid}                    change log (read by exec.html)
   /chat/{mid}/threads/{tid}
   /meetings/{mid}
-  /docMeta/{encodeURIComponent(r2Key)}    Docs tab labels: title, category, note (files themselves are in R2 via the Worker)
 users/{uid}                               name, email, role, workspaceId, status, plant, dept, empId
   /notifications/{nid}
   /stickyNotes/{nid}

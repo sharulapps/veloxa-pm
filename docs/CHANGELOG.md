@@ -106,3 +106,8 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 - Worker `/files` now asks R2 for custom metadata, so files show their original name (e.g. `LR LIFTING UNIT M133-V1.PDF` instead of `1789009357308_LR_20LIFTING_20UNIT_20M133-V1.PDF`) and the uploader. Works for files uploaded before this change too. Also pages through more than 1000 files. **Needs a Worker redeploy.**
 - File names with quotes or HTML no longer break the buttons (escaped, handlers use list index).
 - My Buddy `list_docs` returns title / category / note and can filter by search or category.
+
+## 2026-12-31 (Docs labels: stored by the Worker)
+
+- Saving a label failed with "Missing or insufficient permissions": the live Firestore rules reject the new `docMeta` collection. Labels are now stored by the Worker in R2 (`_labels/{projectId}.json`), returned with `GET /files` as `file.label` and saved with `POST /filemeta`, which requires a Firebase ID token. Deleting a file removes its label. **Needs a Worker redeploy.**
+- Label save errors stay visible inside the dialog instead of a short toast.

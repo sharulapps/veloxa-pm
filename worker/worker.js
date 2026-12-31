@@ -39,6 +39,9 @@ var worker_default = {
     if (request.method === "POST" && url.pathname === "/upload") {
       return await uploadFile(request, env, origin);
     }
+    if (request.method === "POST" && url.pathname === "/filemeta") {
+      return await saveFileLabel(request, env, origin);
+    }
     if (request.method === "POST" && url.pathname === "/ai") {
       return await handleAI(request, env, origin);
     }
@@ -317,7 +320,9 @@ async function listFiles(request, env, origin) {
       cursor = listed.truncated ? listed.cursor : undefined;
     } while (cursor && objects.length < 5000);
     const decode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
+    const labels = await readLabels(env, projectId);
     const files = objects.map((obj) => ({
+      label: labels[obj.key] || null,
       key: obj.key,
       name: decode(obj.customMetadata?.originalName || obj.key.split("/").pop().replace(/^\d{13}_/, "")),
       size: obj.size,
@@ -337,12 +342,69 @@ async function deleteFile(request, env, origin) {
     const { key } = await request.json();
     if (!key) return jsonRes({ error: "Missing key" }, 400, origin);
     await env.R2.delete(key);
+    // Drop the file's label too (labels live in _labels/{projectId}.json)
+    try {
+      const pid = String(key).split("/")[0];
+      const labels = await readLabels(env, pid);
+      if (labels[key]) { delete labels[key]; await writeLabels(env, pid, labels); }
+    } catch (_) {}
     return jsonRes({ success: true }, 200, origin);
   } catch (e) {
     return jsonRes({ error: e.message }, 500, origin);
   }
 }
 __name(deleteFile, "deleteFile");
+// ── Docs labels (title / category / note per file) ──
+// Stored in R2 next to the files, so they do not depend on Firestore rules.
+// Reading comes with GET /files; writing needs a Firebase ID token.
+async function readLabels(env, projectId) {
+  try {
+    const obj = await env.R2.get(`_labels/${projectId}.json`);
+    return obj ? (await obj.json()) || {} : {};
+  } catch (_) { return {}; }
+}
+__name(readLabels, "readLabels");
+async function writeLabels(env, projectId, labels) {
+  await env.R2.put(`_labels/${projectId}.json`, JSON.stringify(labels), { httpMetadata: { contentType: "application/json" } });
+}
+__name(writeLabels, "writeLabels");
+async function saveFileLabel(request, env, origin) {
+  try {
+    if (!env.R2) return jsonRes({ error: "R2 not bound" }, 500, origin);
+    let user;
+    try {
+      user = await verifyFirebaseToken((request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""), env.FIREBASE_PROJECT_ID || FIREBASE_PROJECT_ID_DEFAULT);
+    } catch (e) {
+      return jsonRes({ error: "Not signed in: " + e.message }, 401, origin);
+    }
+    const body = await request.json();
+    const items = Array.isArray(body.items) ? body.items : [body];
+    if (!items.length || items.length > 50) return jsonRes({ error: "Send 1-50 labels" }, 400, origin);
+    const str = (v, n) => String(v ?? "").trim().slice(0, n);
+    const byProject = {};
+    for (const it of items) {
+      const key = String(it.key || "");
+      const pid = key.split("/")[0];
+      if (!pid || pid.startsWith("_") || !/^[^/]+\/[^/]+$/.test(key) || key.length > 600) return jsonRes({ error: "Invalid file key" }, 400, origin);
+      if (!(await env.R2.head(key))) return jsonRes({ error: "File not found: " + key }, 404, origin);
+      (byProject[pid] = byProject[pid] || []).push({ key, title: str(it.title, 120), category: str(it.category, 40), note: str(it.note, 500) });
+    }
+    const saved = {};
+    for (const [pid, list] of Object.entries(byProject)) {
+      const labels = await readLabels(env, pid);
+      for (const l of list) {
+        if (!l.title && !l.category && !l.note) delete labels[l.key];
+        else labels[l.key] = { title: l.title, category: l.category, note: l.note, updatedBy: user.user_id || user.sub || "", updatedByName: str(body.byName, 80), updatedAt: new Date().toISOString() };
+        saved[l.key] = labels[l.key] || null;
+      }
+      await writeLabels(env, pid, labels);
+    }
+    return jsonRes({ success: true, labels: saved }, 200, origin);
+  } catch (e) {
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+__name(saveFileLabel, "saveFileLabel");
 async function handleAI(request, env, origin) {
   try {
     if (!env.GEMINI_API_KEY) return jsonRes({ error: "Gemini API key not configured" }, 500, origin);
