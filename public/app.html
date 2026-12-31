@@ -157,6 +157,13 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
 .gantt-zoom-btn{padding:5px 12px;border-radius:7px;font-size:12px;font-weight:600;border:1.5px solid var(--border2);background:white;color:var(--text2);cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.15s}
 .gantt-zoom-btn.active{background:var(--accent-light);color:var(--accent);border-color:var(--accent)}
 #view-timeline.active-view{display:flex;flex-direction:column;height:100%;overflow:hidden}
+/* Gantt toolbar: wrap to a 2nd line instead of overflowing the window (desktop) */
+@media (min-width:769px){
+  .gantt-toolbar{flex-wrap:wrap;row-gap:8px}
+  .gantt-toolbar .gt-left,.gantt-toolbar .gt-right{flex-wrap:wrap;row-gap:6px;min-width:0;max-width:100%;flex-shrink:1!important}
+  .gantt-toolbar .gt-right{margin-left:auto;justify-content:flex-end}
+  .gantt-toolbar .gt-legend{flex-wrap:wrap}
+}
 .content:has(#view-timeline.active-view){overflow:hidden!important}
 .gantt-wrap{display:flex;flex:1;min-height:0;overflow:hidden}
 .gantt-left{width:280px;min-width:280px;border-right:2px solid var(--border2);background:var(--white);overflow-y:hidden;overflow-x:hidden;padding-top:0;display:flex;flex-direction:column}
@@ -560,6 +567,42 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
 .budget-kpi{background:var(--bg);border-radius:10px;padding:10px 14px}
 .budget-kpi .k-lbl{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.4px;margin-bottom:3px}
 .budget-kpi .k-val{font-size:16px;font-weight:700;color:var(--text)}
+
+/* ===== MOBILE (phones) ===== */
+@media (max-width: 768px) {
+  /* Detail panel: full screen instead of a 440px drawer */
+  .detail-panel{width:100vw;max-width:100vw;border-left:none}
+  .detail-header{padding:14px 14px}
+  .detail-body{padding:14px}
+  .detail-field-row{grid-template-columns:90px minmax(0,1fr)}
+  /* Dashboard: single column that never grows past the screen */
+  .dash-grid{grid-template-columns:minmax(0,1fr)!important}
+  .dash-card{min-width:0;overflow-x:auto}
+  .budget-2col{grid-template-columns:minmax(0,1fr)!important}
+  /* Add Task modal: Assigned / Start / Due stack vertically */
+  #task-modal .modal-field[style*="1fr 1fr 1fr"]{grid-template-columns:1fr!important}
+  .modal-body{padding:16px}
+  .modal-header{padding:14px 16px}
+  .modal-footer{padding:12px 16px;flex-wrap:wrap}
+  /* MOM modal */
+  #mom-modal .modal-header{flex-wrap:wrap;row-gap:8px}
+  #mom-modal .modal-header>.modal-title{flex:1 0 100%}
+  #mom-modal .modal-header>div{flex-wrap:wrap}
+  #mom-modal .modal>div[style*="1fr 1fr 1fr 1fr"]{grid-template-columns:1fr!important}
+  #mom-modal div:has(>#mm-ext-name){flex-wrap:wrap}
+  #mm-ext-name,#mm-ext-company{min-width:0;flex:1 1 120px!important}
+  .mom-toolbar{padding:12px}
+  .mom-list{padding:12px}
+  .mom-card-header{padding:12px}
+  .mom-body{padding:12px}
+  /* 16px inputs stop iOS Safari from zooming in on focus */
+  .modal-input,.modal-select,.modal-textarea,.detail-select,.detail-comment-box,.search-box input{font-size:16px!important}
+  /* Hide floating buttons while a full-screen layer is open so they don't cover Save / Send */
+  body:has(.modal-overlay.open) #sidekick-btn,body:has(.modal-overlay.open) #sticky-widget,
+  body:has(.detail-panel.open) #sidekick-btn,body:has(.detail-panel.open) #sticky-widget,
+  body:has(#chat-panel.open) #sidekick-btn,body:has(#chat-panel.open) #sticky-widget,
+  body:has(.sidebar.mob-open) #sidekick-btn,body:has(.sidebar.mob-open) #sticky-widget{display:none!important}
+}
 </style>
 </head>
 <body>
@@ -645,7 +688,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
  <div id="view-dash" style="display:none"><div class="dash-grid" id="dash-grid"></div></div>
  <div id="view-timeline" style="display:none">
  <div class="gantt-toolbar">
- <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+ <div class="gt-left" style="display:flex;align-items:center;gap:8px;flex-shrink:0">
  <span style="font-size:12px;color:var(--text2);font-weight:500">Zoom:</span>
  <button class="gantt-zoom-btn active" data-zoom="week" onclick="setZoom('week',this)">2 Weeks</button>
  <button class="gantt-zoom-btn" data-zoom="month" onclick="setZoom('month',this)">Month</button>
@@ -658,16 +701,18 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
  <option value="1">H1 (Jan–Jun)</option><option value="2">H2 (Jul–Dec)</option>
  </select>
  </div>
- <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
- <div style="display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text2);flex-shrink:0">
+ <div class="gt-right" style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+ <div class="gt-legend" style="display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text2);flex-shrink:0">
  <span style="display:flex;align-items:center;gap:3px"><span style="width:22px;height:10px;border-radius:3px;background:#059669;display:inline-block"></span>Done</span>
  <span style="display:flex;align-items:center;gap:3px"><span style="width:22px;height:10px;border-radius:3px;overflow:hidden;display:inline-flex"><span style="flex:1;background:#059669"></span><span style="flex:1;background:#1e40af"></span></span>In Progress</span>
+ <span style="display:flex;align-items:center;gap:3px"><span style="width:22px;height:10px;border-radius:3px;background:#8db8f9;display:inline-block"></span>Time elapsed</span>
  <span style="display:flex;align-items:center;gap:3px"><span style="width:22px;height:10px;border-radius:3px;overflow:hidden;display:inline-flex"><span style="flex:1;background:#f97316"></span><span style="flex:1;background:#dc2626"></span></span>Overdue</span>
  <span style="display:flex;align-items:center;gap:3px"><span style="width:22px;height:10px;border-radius:3px;overflow:hidden;display:inline-flex"><span style="flex:1;background:#059669"></span><span style="flex:1;background:#f59e0b"></span></span>Completed Late</span>
  </div>
  <button class="filter-chip" onclick="ganttToday()">📍 Today</button>
  <button class="filter-chip" id="gantt-pdf-btn" onclick="exportGanttPDF()" style="background:var(--accent);color:white;border-color:var(--accent);font-weight:600">⬇ PDF</button>
  <button class="filter-chip" id="gantt-excel-btn" onclick="exportGanttExcel()" style="background:#059669;color:white;border-color:#059669;font-weight:600">⬇ Excel</button>
+ <button class="filter-chip" onclick="downloadImportTemplate()" title="Download Excel template (task / subtask / sub-subtask)" style="background:white;color:#7c3aed;border-color:#7c3aed;font-weight:600">📄 Template</button>
  <button class="filter-chip" onclick="openImportExcelModal()" style="background:#7c3aed;color:white;border-color:#7c3aed;font-weight:600">⬆ Import Excel</button>
  </div>
  </div>
@@ -714,13 +759,14 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
  </div>
  <div class="detail-body">
  <div class="detail-field-row"><span class="detail-field-label">Status</span>
- <select class="detail-select" id="dp-status"><option value="todo">Not Started</option><option value="progress">In Progress</option><option value="review">In Review</option><option value="stuck">Stuck</option><option value="done">Done</option></select></div>
+ <select class="detail-select" id="dp-status" onchange="dpStatusChange()"><option value="todo">Not Started</option><option value="progress">In Progress</option><option value="review">In Review</option><option value="stuck">Stuck</option><option value="done">Done</option></select></div>
  <div class="detail-field-row"><span class="detail-field-label">Priority</span>
  <select class="detail-select" id="dp-priority"><option value="Low">Low</option><option value="Medium">Medium</option><option value="High">High</option><option value="Critical">Critical</option></select></div>
  <div class="detail-field-row"><span class="detail-field-label">Start Date</span><input type="date" class="detail-select" id="dp-start"></div>
  <div class="detail-field-row"><span class="detail-field-label">Due Date</span><input type="date" class="detail-select" id="dp-due"></div>
  <div class="detail-field-row"><span class="detail-field-label">Progress</span>
- <div style="display:flex;align-items:center;gap:8px"><input type="range" id="dp-prog" min="0" max="100" style="flex:1" oninput="document.getElementById('dp-prog-num').textContent=this.value+'%'"><span id="dp-prog-num" style="font-size:12px;color:var(--text2);min-width:32px">0%</span></div></div>
+ <div style="display:flex;align-items:center;gap:8px"><input type="range" id="dp-prog" min="0" max="100" style="flex:1" oninput="dpProgInput()"><span id="dp-prog-num" style="font-size:12px;color:var(--text2);min-width:32px">0%</span></div>
+ <div id="dp-prog-time" style="grid-column:2;font-size:10px;color:var(--text3);margin-top:-2px"></div></div>
  <div class="detail-section-title">Assignees</div>
  <div id="dp-assignees" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"></div>
  <div class="detail-section-title">Description</div>
@@ -804,7 +850,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
  <div class="modal-title" style="color:white;font-size:15px">📝 Minutes of Meeting</div>
  <div style="display:flex;gap:8px;align-items:center">
  <button class="ai-btn" id="ai-mom-btn" onclick="aiMomSummarize()" style="font-size:11px">✨ AI Generate</button>
- <button class="btn btn-ghost" onclick="closeMomModal()" style="color:rgba(255,255,255,0.6);border-color:rgba(255,255,255,0.2);font-size:12px">Cancel</button>
+ <button class="btn btn-ghost" onclick="closeMomModal()" style="background:transparent;color:rgba(255,255,255,0.75);border-color:rgba(255,255,255,0.25);font-size:12px">Cancel</button>
  <button class="btn btn-primary" onclick="saveMom()" style="font-size:12px">Save MOM</button>
  </div>
  </div>
@@ -1209,6 +1255,25 @@ function fmtD(v) {
   let d; if (v?.toDate) d=v.toDate(); else if (typeof v==='string') d=new Date(v+'T00:00:00'); else d=new Date(v);
   return d.toLocaleDateString('en-MY',{day:'numeric',month:'short'});
 }
+// Time-based progress for In Progress tasks: elapsed days / total days (start -> due), capped at 100.
+// Reaching 100 does NOT mark the task done. Status only changes when someone sets it.
+function timeProgress(t) {
+  if (!t.startDate || !t.dueDate) return 0;
+  const s0 = new Date(t.startDate + 'T00:00:00'), e0 = new Date(t.dueDate + 'T00:00:00');
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const total = Math.max(1, Math.round((e0 - s0) / 864e5) + 1);
+  const elapsed = Math.round((today - s0) / 864e5) + 1;
+  if (elapsed <= 0) return 0;
+  return Math.min(100, Math.round(elapsed / total * 100));
+}
+// Effective progress shown everywhere: Done = 100; In Progress = max(saved value, time-based); others = saved value
+function effProgress(t) {
+  if (t.status === 'done') return 100;
+  const stored = t.progress || 0;
+  return t.status === 'progress' ? Math.max(stored, timeProgress(t)) : stored;
+}
+// Actual progress = what the team entered (or 100 when Done). Not time-based.
+function actualProgress(t) { return t.status === 'done' ? 100 : (t.progress || 0); }
 function isOver(t) { return t.dueDate && t.status!=='done' && new Date(t.dueDate+'T00:00:00')<new Date(); }
 function isSoon(t) { if(!t.dueDate||t.status==='done') return false; const d=(new Date(t.dueDate+'T00:00:00')-new Date())/(864e5); return d>=0&&d<=3; }
 function dueClass(t) { return isOver(t)?'overdue':isSoon(t)?'soon':''; }
@@ -1393,7 +1458,7 @@ async function renderTable() {
       const badge=sc?`<span class="subtask-count-tag" onclick="event.stopPropagation();toggleExp('${task.id}')">⊞ ${task.subtaskCount}</span>`:'';
       const dc=dueClass(task);
       const tr=document.createElement('tr'); tr.className='task-row'; tr.draggable=false; tr.dataset.id=task.id;
-      tr.innerHTML=`<td><div class="task-name-cell"><span class="tbl-drag-handle" title="Drag to reorder" onmousedown="this.closest('tr').draggable=true" onmouseup="this.closest('tr').draggable=false">⠿</span>${expBtn}<div class="task-check${done?' done':''}" onclick="event.stopPropagation();toggleDone('${task.id}','${task.status||'todo'}')">${done?'✓':''}</div><span style="${done?'text-decoration:line-through;opacity:0.45':''}">${task.title||'Untitled'}</span>${badge}</div></td><td>${SPILL[task.status||'todo']||''}</td><td>${PHTML[task.priority||'Low']||''}</td><td>${avH(task.assignees,task.externalAssignees)}</td><td><span class="due" style="font-size:12px">${task.startDate?fmtD(task.startDate):'—'}</span></td><td><span class="due ${dc}">${fmtD(task.dueDate)}${dc==='overdue'?' ⚠️':''}</span></td><td>${pH(task.progress||0)}</td>`;
+      tr.innerHTML=`<td><div class="task-name-cell"><span class="tbl-drag-handle" title="Drag to reorder" onmousedown="this.closest('tr').draggable=true" onmouseup="this.closest('tr').draggable=false">⠿</span>${expBtn}<div class="task-check${done?' done':''}" onclick="event.stopPropagation();toggleDone('${task.id}','${task.status||'todo'}')">${done?'✓':''}</div><span style="${done?'text-decoration:line-through;opacity:0.45':''}">${task.title||'Untitled'}</span>${badge}</div></td><td>${SPILL[task.status||'todo']||''}</td><td>${PHTML[task.priority||'Low']||''}</td><td>${avH(task.assignees,task.externalAssignees)}</td><td><span class="due" style="font-size:12px">${task.startDate?fmtD(task.startDate):'—'}</span></td><td><span class="due ${dc}">${fmtD(task.dueDate)}${dc==='overdue'?' ⚠️':''}</span></td><td>${pH(effProgress(task))}</td>`;
       tr.addEventListener('click',()=>openDetail(task.id));
       tr.addEventListener('dragstart', e => {
         if (!e.target.closest('.tbl-drag-handle')) { e.preventDefault(); return; }
@@ -1476,18 +1541,19 @@ function cancelSub(id) { addingSub.delete(id); renderTable(); }
 // ═══════════════════════════════════════
 async function toggleDone(id, status) {
   const ns=status==='done'?'progress':'done';
-  await taskDoc(id).update({status:ns,progress:ns==='done'?100:undefined,completedAt:ns==='done'?firebase.firestore.FieldValue.serverTimestamp():null,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  // Firestore rejects `undefined` — only touch progress when completing / reopening from 100
+  const upd={status:ns,completedAt:ns==='done'?firebase.firestore.FieldValue.serverTimestamp():null,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};
+  if(ns==='done') upd.progress=100;
+  else { const t=tasks.find(x=>x.id===id); if((t?.progress||0)>=100) upd.progress=90; }
+  await taskDoc(id).update(upd);
   showToast(ns==='done'?'✅ Task completed!':'↩️ Task reopened');
 }
 
 async function toggleSubDone(tid, sid, status) {
   const ns=status==='done'?'todo':'done';
-  await subCol(tid).doc(sid).update({status:ns,completedAt:ns==='done'?firebase.firestore.FieldValue.serverTimestamp():null});
-  const snap=await subCol(tid).get();
-  const done=snap.docs.filter(d=>d.data().status==='done').length;
-  const prog=snap.size?Math.round((done/snap.size)*100):0;
-  await taskDoc(tid).update({progress:prog,subtaskCount:snap.size});
+  await subCol(tid).doc(sid).update({status:ns,progress:ns==='done'?100:0,completedAt:ns==='done'?firebase.firestore.FieldValue.serverTimestamp():null});
   showToast(ns==='done'?'✅ Subtask completed!':'↩️ Reopened');
+  await rollupTask(tid, ns!=='done');   // all subtasks Done → task Done (its toast replaces the one above)
 }
 
 async function saveSub(tid) {
@@ -1545,8 +1611,11 @@ async function openDetail(id) {
   document.getElementById('dp-priority').value=t.priority||'Medium';
   document.getElementById('dp-start').value=t.startDate||'';
   document.getElementById('dp-due').value=t.dueDate||'';
-  document.getElementById('dp-prog').value=t.progress||0;
-  document.getElementById('dp-prog-num').textContent=(t.progress||0)+'%';
+  // Slider = actual progress only. Time-based % is shown as a hint, never saved.
+  document.getElementById('dp-prog').value=actualProgress(t);
+  document.getElementById('dp-prog-num').textContent=actualProgress(t)+'%';
+  { const tp=t.status==='progress'?timeProgress(t):0;
+    document.getElementById('dp-prog-time').textContent = tp ? `⏱ Time elapsed: ${tp}% (start → due date)` : ''; }
   document.getElementById('dp-desc').value=t.description||'';
   detailAssignees = [...(t.assignees||[])];
   detailExternalAssignees = [...(t.externalAssignees||[])];
@@ -1596,6 +1665,26 @@ async function openDetail(id) {
 
 function closeDetail() { document.getElementById('detail-panel').classList.remove('open'); detailId=null; }
 
+// ── Status ↔ Progress sync in the detail panel (task + subtask + sub-subtask) ──
+function dpSetProg(v) {
+  document.getElementById('dp-prog').value = v;
+  document.getElementById('dp-prog-num').textContent = v + '%';
+}
+function dpProgInput() {
+  const v = parseInt(document.getElementById('dp-prog').value) || 0;
+  document.getElementById('dp-prog-num').textContent = v + '%';
+  const st = document.getElementById('dp-status');
+  if (v >= 100 && st.value !== 'done') st.value = 'done';                 // dragged to 100 → Done
+  else if (v < 100 && st.value === 'done') st.value = 'progress';         // pulled back from 100 → In Progress
+  else if (v > 0 && st.value === 'todo') st.value = 'progress';           // started → In Progress
+}
+function dpStatusChange() {
+  const st = document.getElementById('dp-status').value;
+  const v = parseInt(document.getElementById('dp-prog').value) || 0;
+  if (st === 'done') dpSetProg(100);
+  else if (v >= 100) dpSetProg(90);   // reopened: 100% with a non-Done status is not allowed
+}
+
 async function saveDetail() {
   if(!detailId) return;
   const oldTask = tasks.find(t=>t.id===detailId);
@@ -1604,7 +1693,8 @@ async function saveDetail() {
   const newPriority = document.getElementById('dp-priority').value;
   const newStart    = document.getElementById('dp-start').value||null;
   const newDue      = document.getElementById('dp-due').value||null;
-  const newProgress = parseInt(document.getElementById('dp-prog').value)||0;
+  let newProgress = parseInt(document.getElementById('dp-prog').value)||0;
+  if (newStatus === 'done') newProgress = 100;   // Done is always 100%
   if (newStart && newDue && newDue < newStart) { showToast('⚠️ Due Date cannot be before Start Date'); return; }
   const newAssignees = [...detailAssignees];
   const newExternalAssignees = [...detailExternalAssignees];
@@ -1718,9 +1808,38 @@ async function addComment() {
   openDetail(detailId); showToast('💬 Comment sent!');
 }
 
+// Owner = project creator or project-level admin; Manager = global manager/admin/superadmin
+function deleterInfo() {
+  const uid = CU?.uid, role = CUD?.role || '';
+  const isMgr = ['manager','admin','superadmin'].includes(role);
+  const isOwner = !!CP && (CP.createdBy === uid || (CP.members || {})[uid] === 'admin');
+  return { uid, role, isMgr, isOwner, privileged: isMgr || isOwner };
+}
+
+// Log + notify project members when an owner or manager deletes a task / subtask / sub-subtask
+async function logItemDeletion(level, title, ids) {
+  const r = deleterInfo();
+  if (!r.privileged || !CPid || !CP) return;
+  const who = CUD?.name || CUD?.email || 'Someone';
+  const label = { task: 'Task', sub: 'Subtask', subsub: 'Sub-subtask' }[level] || 'Item';
+  try {
+    await db.collection('workspaces').doc(wsId()).collection('projects').doc(CPid).collection('activity').add({
+      action: level + '_deleted', level, title: title || '', ids,
+      projectId: CPid, projectName: CP.name || '',
+      deletedByUid: r.uid, deletedByName: who, deletedByRole: r.role,
+      deletedAsOwner: r.isOwner, deletedAsManager: r.isMgr,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch (e) { console.error('[activity] log failed', e); }
+  const msg = `🗑 ${label} "${(title || '').substring(0, 40)}" deleted by ${who} (project "${CP.name || ''}")`;
+  Object.keys(CP.members || {}).filter(m => m !== r.uid).forEach(m => sendNotif(m, 'item_deleted', msg, null));
+}
+
 async function deleteTask() {
   if(!detailId||!confirm('Delete this task?')) return;
+  const title = tasks.find(t => t.id === detailId)?.title || '';
   await taskDoc(detailId).delete();
+  await logItemDeletion('task', title, { taskId: detailId });
   closeDetail(); showToast('🗑 Task deleted!');
 }
 
@@ -1806,7 +1925,7 @@ function renderKanban() {
     ce.innerHTML=`<div class="k-col-header"><span style="width:10px;height:10px;border-radius:50%;background:${col.color};display:inline-block"></span><span class="k-col-title">${col.label}</span><span class="k-count">${kt.length}</span></div><div class="drop-hint">Drop here</div>`;
     kt.forEach(task=>{
       const card=document.createElement('div');card.className='k-card';card.draggable=true;card.dataset.id=task.id;
-      card.innerHTML=`<div class="k-card-title">${task.title||'—'}</div>${task.progress?`<div style="margin:6px 0"><div class="prog-bar" style="width:100%"><div class="prog-fill" style="width:${task.progress}%;background:${col.color}"></div></div></div>`:''}<div class="k-card-footer"><span class="k-tag" style="${PSTYLE[task.priority||'Low']}">${task.priority||'Low'}</span><div style="display:flex;align-items:center;gap:4px">${fmtD(task.dueDate)!=='—'?`<span style="font-size:10px;color:${isOver(task)?'var(--red)':'var(--text3)'}">${fmtD(task.dueDate)}${isOver(task)?' ⚠️':''}</span>`:''} ${avH(task.assignees,task.externalAssignees)}</div></div>`;
+      card.innerHTML=`<div class="k-card-title">${task.title||'—'}</div>${effProgress(task)?`<div style="margin:6px 0"><div class="prog-bar" style="width:100%"><div class="prog-fill" style="width:${effProgress(task)}%;background:${col.color}"></div></div></div>`:''}<div class="k-card-footer"><span class="k-tag" style="${PSTYLE[task.priority||'Low']}">${task.priority||'Low'}</span><div style="display:flex;align-items:center;gap:4px">${fmtD(task.dueDate)!=='—'?`<span style="font-size:10px;color:${isOver(task)?'var(--red)':'var(--text3)'}">${fmtD(task.dueDate)}${isOver(task)?' ⚠️':''}</span>`:''} ${avH(task.assignees,task.externalAssignees)}</div></div>`;
       card.addEventListener('dragstart',e=>{dragId=task.id;setTimeout(()=>card.classList.add('dragging'),0);e.dataTransfer.effectAllowed='move';});
       card.addEventListener('dragend',()=>{card.classList.remove('dragging');document.querySelectorAll('.k-col').forEach(c=>c.classList.remove('drag-over'));});
       card.addEventListener('click',()=>openDetail(task.id));
@@ -1867,7 +1986,7 @@ function renderDash() {
     <div class="dash-card">
       <div class="dash-title">Status Breakdown</div>
       <div style="margin-bottom:14px">
-        <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Avg Progress: <strong style="color:var(--accent);font-size:14px">${tasks.length?Math.round(tasks.reduce((s,t)=>s+(t.progress||0),0)/tasks.length):0}%</strong></div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Avg Progress: <strong style="color:var(--accent);font-size:14px">${tasks.length?Math.round(tasks.reduce((s,t)=>s+effProgress(t),0)/tasks.length):0}%</strong></div>
       </div>
       ${GROUPS.map(gr=>{const cnt=tasks.filter(t=>(t.status||'todo')===gr.id).length;return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:12px;color:var(--text2)">${gr.label}</span><span style="font-size:12px;font-weight:700;color:${gr.color}">${cnt} task${cnt!==1?'s':''}</span></div><div class="prog-bar-wide"><div class="prog-bar-wide-fill" style="width:${tasks.length?Math.round((cnt/tasks.length)*100):0}%;background:${gr.color}"></div></div></div>`;}).join('')}
     </div>
@@ -2134,7 +2253,7 @@ async function renderGantt() {
     let completedAtMid=null;
     if(completedAtDate){completedAtMid=new Date(completedAtDate);completedAtMid.setHours(0,0,0,0);}
     const doneLate=isDone&&completedAtMid&&completedAtMid>ed; // finished after dueDate — keep the delay indicator
-    const prog=t.progress||0;
+    const prog=effProgress(t);
     // Bar background = remaining (incomplete portion)
     // Progress fill = completed portion
     // Auto-calc elapsed % if In Progress + progress=0 (user hasn't updated manually)
@@ -2143,8 +2262,10 @@ async function renderGantt() {
     const nowReal=new Date();
     const elapsedMs=Math.max(0,nowReal-refStart);
     const elapsedDaysFrac=elapsedMs/864e5;
-    const autoProgress=(isInProg&&prog===0)?Math.min(90,Math.round(elapsedDaysFrac/durDays2*100)):prog;
-    const displayProg=isDone?100:(isInProg?Math.max(autoProgress,prog):prog);
+    const displayProg=effProgress(t);
+    // Green = actual progress only. Time elapsed (in progress) = light overlay, so a bar never looks "done" just because the due date arrived.
+    const actProg=actualProgress(t);
+    const timeFill=(!isDone&&displayProg>actProg)?`<div class="gantt-bar-progress" style="width:${displayProg}%;background:rgba(255,255,255,0.32);border-radius:${barRad}px 0 0 ${barRad}px"></div>`:'';
 
     // === TWO-SEGMENT BAR: overdue + still in progress ===
     // Segment 1 (normal): startDate → dueDate (biru/hijau)
@@ -2158,7 +2279,7 @@ async function renderGantt() {
       // Reposition bw to start at sd, width to end of dueDate
       bw.style.width=normalW+'px';
       const sl=normalW>80;
-      bw.innerHTML=`<div class="gantt-bar" style="background:#3b82f6;width:100%;height:${barH}px;border-radius:${barRad}px 0 0 ${barRad}px"><div class="gantt-bar-progress" style="width:${displayProg}%;background:#059669;border-radius:${barRad}px 0 0 ${barRad}px"></div>${sl?`<span style="position:relative;z-index:1;font-size:${barFont}px;font-weight:600;color:white;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,0.3)">${(t.title||'').length>22?(t.title||'').substring(0,20)+'…':(t.title||'')}</span>`:''}</div>`;
+      bw.innerHTML=`<div class="gantt-bar" style="background:#3b82f6;width:100%;height:${barH}px;border-radius:${barRad}px 0 0 ${barRad}px">${timeFill}<div class="gantt-bar-progress" style="width:${actProg}%;background:#059669;border-radius:${barRad}px 0 0 ${barRad}px"></div>${sl?`<span style="position:relative;z-index:1;font-size:${barFont}px;font-weight:600;color:white;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,0.3)">${(t.title||'').length>22?(t.title||'').substring(0,20)+'…':(t.title||'')}</span>`:''}</div>`;
       bw.querySelector('.gantt-bar').addEventListener('mouseenter',e=>gTip(e,t));
       bw.querySelector('.gantt-bar').addEventListener('mouseleave',hTip);
       bw.querySelector('.gantt-bar').onclick=openItem;
@@ -2182,7 +2303,7 @@ async function renderGantt() {
         : '#9ba3c4';                        // Grey (not started)
       const progColor = isDone ? '#059669' : isInProg ? '#059669' : '#059669';
       const sl=dur*ganttDayW>80;
-      bw.innerHTML=`<div class="gantt-bar" style="background:${barBg};width:100%;height:${barH}px;border-radius:${barRad}px"><div class="gantt-bar-progress" style="width:${displayProg}%;background:${progColor};border-radius:${displayProg>=100?barRad+'px':barRad+'px 0 0 '+barRad+'px'}"></div>${sl?`<span style="position:relative;z-index:1;font-size:${barFont}px;font-weight:600;color:white;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,0.3)">${(t.title||'').length>22?(t.title||'').substring(0,20)+'…':(t.title||'')}</span>`:''}</div>`;
+      bw.innerHTML=`<div class="gantt-bar" style="background:${barBg};width:100%;height:${barH}px;border-radius:${barRad}px">${timeFill}<div class="gantt-bar-progress" style="width:${actProg}%;background:${progColor};border-radius:${actProg>=100?barRad+'px':barRad+'px 0 0 '+barRad+'px'}"></div>${sl?`<span style="position:relative;z-index:1;font-size:${barFont}px;font-weight:600;color:white;white-space:nowrap;overflow:hidden;text-shadow:0 1px 2px rgba(0,0,0,0.3)">${(t.title||'').length>22?(t.title||'').substring(0,20)+'…':(t.title||'')}</span>`:''}</div>`;
       bw.querySelector('.gantt-bar').addEventListener('mouseenter',e=>gTip(e,t));
       bw.querySelector('.gantt-bar').addEventListener('mouseleave',hTip);
       bw.querySelector('.gantt-bar').onclick=openItem;
@@ -2219,7 +2340,7 @@ async function renderGantt() {
   const rwOld = document.getElementById('gantt-right-wrap');
   if(rwOld) rwOld.onscroll = null;
 }
-function gTip(e,t){const tip=document.getElementById('gantt-tooltip');tip.innerHTML=`<div style="font-weight:700;margin-bottom:4px">${t.title||'—'}</div><div>📅 ${fmtD(t.dueDate)}</div><div>🎯 ${t.status||'todo'} · ${t.progress||0}%</div><div>⚡ ${t.priority||'Low'}</div>`;tip.classList.add('visible');mTip(e);document.addEventListener('mousemove',mTip);}
+function gTip(e,t){const tip=document.getElementById('gantt-tooltip');tip.innerHTML=`<div style="font-weight:700;margin-bottom:4px">${t.title||'—'}</div><div>📅 ${fmtD(t.dueDate)}</div><div>🎯 ${t.status||'todo'} · ${actualProgress(t)}% done</div>${(t.status!=='done'&&effProgress(t)>actualProgress(t))?`<div>⏱ Time elapsed ${effProgress(t)}%</div>`:''}<div>⚡ ${t.priority||'Low'}</div>`;tip.classList.add('visible');mTip(e);document.addEventListener('mousemove',mTip);}
 function mTip(e){const t=document.getElementById('gantt-tooltip');if(!t)return;t.style.left=(e.clientX+14)+'px';t.style.top=(e.clientY-10)+'px';}
 function hTip(){document.getElementById('gantt-tooltip').classList.remove('visible');document.removeEventListener('mousemove',mTip);}
 
@@ -2556,6 +2677,7 @@ async function openSubDetail(parentId, subId, subData, level2Id) {
   document.getElementById('dp-due').value      = subData.dueDate || '';
   document.getElementById('dp-prog').value     = subData.status === 'done' ? 100 : (subData.progress || 0);
   document.getElementById('dp-prog-num').textContent = (subData.status === 'done' ? 100 : (subData.progress || 0)) + '%';
+  document.getElementById('dp-prog-time').textContent = '';
   document.getElementById('dp-desc').value     = subData.description || '';
   detailAssignees = [...(subData.assignees || [])];
   detailExternalAssignees = [...(subData.externalAssignees || [])];
@@ -2599,18 +2721,56 @@ async function refreshSubPanel() {
 }
 
 // Roll sub-subtask completion up into the subtask's progress + count
-async function rollupSubSub(tid, sid) {
+// All children Done → parent auto Done. A child reopened (allowReopen) → parent back to In Progress.
+// Parents with no children are never touched. Cascades sub-subtask → subtask → task.
+function rollupStatusUpd(cur, prog, hasKids, allowReopen) {
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  if (hasKids && prog === 100 && cur !== 'done') return { status: 'done', completedAt: ts, updatedAt: ts };
+  if (hasKids && prog < 100 && cur === 'done' && allowReopen) return { status: 'progress', completedAt: null, updatedAt: ts };
+  return {};
+}
+async function logAutoStatus(ref, from, to) {
+  await ref.collection('amendments').add({
+    by: CU.uid, byName: (CUD?.name || CUD?.email || '') + ' (auto: subtasks)',
+    at: firebase.firestore.FieldValue.serverTimestamp(),
+    changes: [{ field: 'status', from: from || 'todo', to }]
+  }).catch(e => console.error('[rollup] amendment log', e));
+}
+async function rollupTask(tid, allowReopen = false) {
+  const snap = await subCol(tid).get();
+  const done = snap.docs.filter(d => d.data().status === 'done').length;
+  const prog = snap.size ? Math.round(done / snap.size * 100) : 0;
+  const t = tasks.find(x => x.id === tid);
+  const cur = t?.status || 'todo';
+  const st = rollupStatusUpd(cur, prog, snap.size > 0, allowReopen);
+  await taskDoc(tid).update({ subtaskCount: snap.size, ...(snap.size ? { progress: prog } : {}), ...st });
+  if (st.status) {
+    await logAutoStatus(taskDoc(tid), cur, st.status);
+    const msg = st.status === 'done'
+      ? `✅ "${(t?.title || '').substring(0,30)}" auto-completed — all subtasks done`
+      : `↩️ "${(t?.title || '').substring(0,30)}" reopened — a subtask was reopened`;
+    [...new Set([...(t?.assignees || []), t?.createdBy].filter(Boolean))].forEach(uid => sendNotif(uid, 'task_updated', msg, tid));
+    showToast(msg);
+  }
+}
+async function rollupSubSub(tid, sid, allowReopen = false) {
   const snap = await subSubCol(tid, sid).get();
   const done = snap.docs.filter(d => d.data().status === 'done').length;
-  await subCol(tid).doc(sid).update({ subtaskCount: snap.size, progress: snap.size ? Math.round(done/snap.size*100) : 0 });
+  const prog = snap.size ? Math.round(done / snap.size * 100) : 0;
+  const subRef = subCol(tid).doc(sid);
+  const cur = (await subRef.get()).data()?.status || 'todo';
+  const st = rollupStatusUpd(cur, prog, snap.size > 0, allowReopen);
+  await subRef.update({ subtaskCount: snap.size, progress: prog, ...st });
+  if (st.status) await logAutoStatus(subRef, cur, st.status);
+  await rollupTask(tid, allowReopen && st.status === 'progress');   // cascade up to main task
 }
 
 async function toggleSubSubDone(tid, sid, ssid, status) {
   const ns = status==='done' ? 'todo' : 'done';
-  await subSubCol(tid, sid).doc(ssid).update({ status: ns, completedAt: ns==='done' ? firebase.firestore.FieldValue.serverTimestamp() : null });
-  await rollupSubSub(tid, sid);
-  await refreshSubPanel(); renderView();
+  await subSubCol(tid, sid).doc(ssid).update({ status: ns, progress: ns==='done' ? 100 : 0, completedAt: ns==='done' ? firebase.firestore.FieldValue.serverTimestamp() : null });
   showToast(ns==='done' ? '✅ Sub-subtask completed!' : '↩️ Reopened');
+  await rollupSubSub(tid, sid, ns !== 'done');
+  await refreshSubPanel(); renderView();
 }
 
 async function saveSubDetail() {
@@ -2641,16 +2801,15 @@ async function saveSubDetail() {
   const oldSubAss = oldSub?.assignees || [];
   subUpd.assignees.filter(uid => !oldSubAss.includes(uid))
     .forEach(uid => sendNotif(uid, 'task_assigned', `📌 You were assigned to ${isL3?'sub-subtask':'subtask'} "${(subUpd.title||'').substring(0,30)}"`, tid));
+  const reopened = newStatus !== 'done' && oldSub?.status === 'done';
   if (isL3) {
-    await rollupSubSub(tid, sid);   // sub-subtask → subtask progress
+    await rollupSubSub(tid, sid, reopened);   // sub-subtask → subtask → task
   } else {
-    const snap = await subCol(tid).get();   // subtask → main task progress
-    const done = snap.docs.filter(d => d.data().status === 'done').length;
-    await taskDoc(tid).update({ progress: snap.size ? Math.round((done / snap.size) * 100) : 0 });
+    await rollupTask(tid, reopened);          // subtask → main task
   }
   closeDetail();
   renderView();
-  showToast(isL3 ? '💾 Sub-subtask saved!' : '💾 Subtask saved!');
+  if (!document.getElementById('toast').classList.contains('show')) showToast(isL3 ? '💾 Sub-subtask saved!' : '💾 Subtask saved!');
 }
 
 async function deleteSubtask() {
@@ -2658,6 +2817,8 @@ async function deleteSubtask() {
   const isL3 = !!currentSubSubId;
   const tid = currentSubParentId, sid = currentSubTaskId;
   if (!confirm(isL3 ? 'Delete this sub-subtask?' : 'Delete this subtask? Its sub-subtasks will also be deleted.')) return;
+  const itemSnap = await (isL3 ? subSubCol(tid, sid).doc(currentSubSubId) : subCol(tid).doc(sid)).get();
+  const itemTitle = itemSnap.data()?.title || '';
   if (isL3) {
     await subSubCol(tid, sid).doc(currentSubSubId).delete();
     await rollupSubSub(tid, sid);
@@ -2666,9 +2827,9 @@ async function deleteSubtask() {
     const kids = await subSubCol(tid, sid).get();
     if (!kids.empty) { const b = db.batch(); kids.docs.forEach(d=>b.delete(d.ref)); await b.commit(); }
     await subCol(tid).doc(sid).delete();
-    const snap = await subCol(tid).get();
-    await taskDoc(tid).update({ subtaskCount: snap.size });
+    await rollupTask(tid);   // remaining subtasks may now all be Done
   }
+  await logItemDeletion(isL3 ? 'subsub' : 'sub', itemTitle, { taskId: tid, subId: sid, subSubId: currentSubSubId || null });
   closeDetail();
   renderView();
   showToast(isL3 ? '🗑 Sub-subtask deleted!' : '🗑 Subtask deleted!');
@@ -3920,7 +4081,7 @@ function renderNotifList(notifs) {
     list.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text3);font-size:13px">🔔 No notifications</div>';
     return;
   }
-  const NICONS = { task_assigned: '📋', task_updated: '✏️', comment: '💬', mention: '@', deadline: '⏰', general: '🔔' };
+  const NICONS = { task_assigned: '📋', task_updated: '✏️', comment: '💬', mention: '@', deadline: '⏰', general: '🔔', project_deleted: '🗑', item_deleted: '🗑' };
   list.innerHTML = notifs.map(n => {
     const icon = NICONS[n.type] || '🔔';
     const time = n.createdAt?.toDate ? timeAgo(n.createdAt.toDate()) : '';
@@ -4134,6 +4295,7 @@ function openProjMenu(e, pid) {
     <div onclick="renameProjPrompt('${pid}')" style="padding:9px 16px;cursor:pointer;font-size:13px;color:var(--text);display:flex;align-items:center;gap:8px;transition:background 0.1s" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">✏️ Rename</div>
     <div onclick="editProjBudget('${pid}')" style="padding:9px 16px;cursor:pointer;font-size:13px;color:var(--text);display:flex;align-items:center;gap:8px;transition:background 0.1s" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">💰 Monthly Budget</div>
     <div onclick="closeProjMenu();openBudgetExcelSafe('${pid}')" style="padding:9px 16px;cursor:pointer;font-size:13px;color:var(--text);display:flex;align-items:center;gap:8px;transition:background 0.1s" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">📊 Excel Plan vs Actual</div>
+    <div onclick="closeProjMenu();fixCompletedTasks('${pid}')" style="padding:9px 16px;cursor:pointer;font-size:13px;color:var(--text);display:flex;align-items:center;gap:8px;transition:background 0.1s" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">🧹 Fix 100% tasks</div>
     <div onclick="confirmDeleteProj('${pid}')" style="padding:9px 16px;cursor:pointer;font-size:13px;color:var(--red);display:flex;align-items:center;gap:8px;transition:background 0.1s" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background=''">🗑 Delete Project</div>`;
   // Position near button
   const rect = e.target.getBoundingClientRect();
@@ -4141,6 +4303,29 @@ function openProjMenu(e, pid) {
   dd.style.left = (rect.right + 4) + 'px';
   dd.style.top = rect.top + 'px';
   setTimeout(() => document.addEventListener('click', closeProjMenu, { once: true }), 0);
+}
+
+// One-time cleanup: tasks saved with progress 100% but status still not Done.
+// Lists them first — some may have been saved with the old time-based % by mistake.
+async function fixCompletedTasks(pid) {
+  if (pid && pid !== CPid) { selectProj(pid); setTimeout(() => fixCompletedTasks(pid), 800); return; }
+  const stuck = tasks.filter(t => t.status !== 'done' && (t.progress || 0) >= 100);
+  if (!stuck.length) { showToast('✅ No tasks stuck at 100%'); return; }
+  const list = stuck.slice(0, 15).map(t => '• ' + (t.title || 'Untitled')).join('\n') + (stuck.length > 15 ? `\n…and ${stuck.length - 15} more` : '');
+  if (!confirm(`${stuck.length} task(s) have progress 100% but are not Done:\n\n${list}\n\nOK = mark all as Done.\nCancel = leave them (open each task to fix manually).`)) return;
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  for (let i = 0; i < stuck.length; i += 200) {
+    const batch = db.batch();
+    stuck.slice(i, i + 200).forEach(t => {
+      batch.update(taskDoc(t.id), { status: 'done', progress: 100, completedAt: ts, updatedAt: ts });
+      batch.set(taskDoc(t.id).collection('amendments').doc(), {
+        by: CU.uid, byName: CUD?.name || CUD?.email || '', at: ts,
+        changes: [{ field: 'status', from: t.status || 'todo', to: 'done' }]
+      });
+    });
+    await batch.commit();
+  }
+  showToast(`✅ ${stuck.length} task(s) marked Done`);
 }
 
 function closeProjMenu() {
@@ -4171,28 +4356,74 @@ function confirmDeleteProj(pid) {
 }
 
 async function deleteProj(pid) {
+  const proj = projects.find(p => p.id === pid);
+  if (!proj) { showToast('❌ Project tidak dijumpai'); return; }
+  const uid = CU?.uid;
+  const role = CUD?.role || '';
+  const isAdmin = ADMIN_ROLES.includes(role);
+  const isOwner = proj.createdBy === uid || (proj.members || {})[uid] === 'admin';
+  if (!isAdmin && !isOwner) { showToast('❌ You do not have permission to delete this project'); return; }
+  const who = CUD?.name || CUD?.email || 'Someone';
+  const wsRef = db.collection('workspaces').doc(wsId());
+  let logRef = null;
   try {
-    // Delete all tasks first (Firestore doesn't auto-delete subcollections)
-    // IMPORTANT: must scope to `pid` (project being deleted), NOT taskCol()/CPid
-    // (the currently-open project) — using taskCol() here wiped whichever
-    // project another user happened to have open, not the one being deleted.
+    // 1. Snapshot tasks for the audit footprint
+    // IMPORTANT: scope to `pid` (project being deleted), NOT taskCol()/CPid
     const taskSnap = await taskColFor(pid).get();
-    const batch = db.batch();
-    taskSnap.docs.forEach(d => batch.delete(d.ref));
-    await batch.commit();
-    // Delete project doc
-    await db.collection('workspaces').doc(wsId()).collection('projects').doc(pid).delete();
-    projects = projects.filter(p=>p.id!==pid);
-    if (CPid===pid) {
-      CPid=null; CP=null;
-      document.getElementById('proj-title').textContent='VELOXA';
-      document.getElementById('view-table').innerHTML='';
-      tasks=[];
+    const taskTitles = taskSnap.docs.slice(0, 200).map(d => String(d.data().title || '').substring(0, 120));
+
+    // 2. Write audit log BEFORE anything is deleted (status 'pending')
+    logRef = await wsRef.collection('projectAuditLog').add({
+      action: 'project_deleted', status: 'pending',
+      projectId: pid, projectName: proj.name || '', projectColor: proj.color || '',
+      memberSnapshot: proj.members || {},
+      budgetAllocated: proj.budgetAllocated ?? null,
+      budgetUsed: proj.budgetUsed ?? null,
+      taskCount: taskSnap.size, taskTitles,
+      deletedByUid: uid, deletedByEmail: CUD?.email || CU?.email || '',
+      deletedByName: who, deletedByRole: role,
+      deletedAsOwner: isOwner, deletedAsAdmin: isAdmin,
+      companyName: APP_CONFIG?.companyName || '',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      userAgent: navigator.userAgent.substring(0, 200)
+    });
+
+    // 3. Delete tasks in chunks (Firestore batch limit 500)
+    const docs = taskSnap.docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = db.batch();
+      docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
     }
-    renderSidebarProj();
-    if (projects.length>0 && !CPid) selectProj(projects[0]);
-    showToast('🗑 Project deleted');
-  } catch(e) { showToast('❌ '+e.message); }
+
+    // 4. Delete project doc
+    await wsRef.collection('projects').doc(pid).delete();
+
+    // 5. Mark audit log as done
+    await logRef.update({ status: 'done', completedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  } catch (e) {
+    if (logRef) { try { await logRef.update({ status: 'failed', error: String(e.message || e).substring(0, 500) }); } catch (_) {} }
+    showToast('❌ ' + e.message);
+    return;
+  }
+
+  // 6. Notify members still in the project (except the deleter)
+  const msg = `🗑 Project "${proj.name}" was deleted by ${who}`;
+  Object.keys(proj.members || {}).filter(m => m !== uid).forEach(m => sendNotif(m, 'project_deleted', msg, null));
+
+  // 7. Clean local state
+  if (CPid === pid) {
+    if (typeof unsubTasks === 'function') { try { unsubTasks(); } catch (_) {} }
+    unsubTasks = null;
+    CPid = null; CP = null;
+    document.getElementById('proj-title').textContent = 'VELOXA';
+    document.getElementById('view-table').innerHTML = '';
+    tasks = [];
+  }
+  projects = projects.filter(p => p.id !== pid);
+  renderSidebarProj();
+  if (projects.length > 0 && !CPid) selectProj(projects[0]);
+  showToast('🗑 Project deleted');
 }
 
 
@@ -4654,14 +4885,22 @@ async function exportGanttPDF() {
         const bx=margin+leftW+offD*dayW, bw2=Math.max(durD*dayW-1,4);
         const barH2=Math.max([1.8,1.3,1][lvl],rowH*[0.68,0.48,0.32][lvl]), barY=ry+(rowH-barH2)/2;
         const isOverdue=ed<today&&!isDone;
-        const prog=t.progress||0;
+        const prog=effProgress(t);
         const durDays2=Math.max(1,Math.round((ed-sd)/864e5)+1);
         const refStart=sd;
         const nowReal=new Date();
         const elapsedMs=Math.max(0,nowReal-refStart);
         const elapsedDaysFrac=elapsedMs/864e5;
-        const autoProgress=(isInProg&&prog===0)?Math.min(90,Math.round(elapsedDaysFrac/durDays2*100)):prog;
-        const displayProg=isDone?100:(isInProg?Math.max(autoProgress,prog):prog);
+        // Same rule as the on-screen Gantt: green = actual progress, light blue = time elapsed
+        const displayProg=actualProgress(t);
+        const timeProg=isDone?100:prog;   // prog = effProgress(t)
+        const drawTimeFill=(w,hasExtEdge)=>{
+          if (isDone || timeProg<=displayProg) return;
+          const tw=Math.min(w,Math.max(w*timeProg/100,2));
+          pdf.setFillColor(141,184,249);
+          pdf.roundedRect(bx,barY,tw,barH2,1.5,1.5,'F');
+          if (hasExtEdge && tw>=w-0.01) pdf.rect(bx+tw-1.5,barY,1.5,barH2,'F');
+        };
         const completedAtRaw=t.completedAt;
         const completedAtDate=completedAtRaw?(completedAtRaw.toDate?completedAtRaw.toDate():new Date(completedAtRaw)):null;
         let completedAtMid=null;
@@ -4676,6 +4915,7 @@ async function exportGanttPDF() {
           pdf.setFillColor(59,130,246);
           pdf.roundedRect(bx,barY,segW,barH2,1.5,1.5,'F');
           if (hasExt) pdf.rect(bx+segW-1.5,barY,1.5,barH2,'F');
+          drawTimeFill(segW,hasExt);
           if (displayProg>0) {
             const pw=Math.min(segW,Math.max(segW*displayProg/100,2));
             pdf.setFillColor(5,150,105);
@@ -4703,6 +4943,7 @@ async function exportGanttPDF() {
         } else {
           const barBgC=isDone?[5,150,105]:isInProg?[59,130,246]:isOverdue?[252,165,165]:[190,198,215];
           pdf.setFillColor(...barBgC); pdf.roundedRect(bx,barY,bw2,barH2,1.5,1.5,'F');
+          drawTimeFill(bw2,false);
           if (displayProg>0&&displayProg<100) {
             const pw=Math.max(bw2*displayProg/100,2);
             pdf.setFillColor(5,150,105);
@@ -4765,7 +5006,7 @@ async function exportGanttPDF() {
           pdf.addPage();
           legY = margin + 6;
         }
-        const legs = [{c:[5,150,105],l:'Done'},{c:[59,130,246],l:'In Progress'},{c:[190,198,215],l:'Not Started'},{c:[245,158,11],l:'Completed Late'},{c:[220,38,38],dash:true,l:'Today ('+today.toLocaleDateString('en-MY',{day:'2-digit',month:'short',year:'numeric'})+')'}];
+        const legs = [{c:[5,150,105],l:'Done'},{c:[59,130,246],l:'In Progress'},{c:[141,184,249],l:'Time elapsed'},{c:[190,198,215],l:'Not Started'},{c:[245,158,11],l:'Completed Late'},{c:[220,38,38],dash:true,l:'Today ('+today.toLocaleDateString('en-MY',{day:'2-digit',month:'short',year:'numeric'})+')'}];
         let lx=margin;
         legs.forEach(lg=>{
           if(lg.dash){pdf.setDrawColor(...lg.c);pdf.setLineDashPattern([2,2],0);pdf.line(lx,legY+2,lx+8,legY+2);pdf.setLineDashPattern([],0);}
@@ -5024,7 +5265,7 @@ async function exportGanttExcel() {
         getAssigneeNames(t.assignees),
         fmtDateXl(t.startDate), fmtDateXl(t.dueDate),
         calcDuration(t.startDate, t.dueDate),
-        t.progress || 0,
+        effProgress(t),
         t.description || ''
       ]);
     });
@@ -5679,7 +5920,7 @@ function renderBudgetDash() {
       <div class="budget-kpi"><div class="k-lbl">OT Planned</div><div class="k-val">${(()=>{const v=CP?.monthlyBudget?.[year]?.[month]?.otHrs?.planned||0;return v?v+' hrs':'—';})()}</div></div>
       <div class="budget-kpi"><div class="k-lbl">OT Actual</div><div class="k-val" style="color:${(()=>{const p=CP?.monthlyBudget?.[year]?.[month]?.otHrs?.planned||0,a=CP?.monthlyBudget?.[year]?.[month]?.otHrs?.actual||0;return(a>p&&p>0)?'#dc2626':'var(--text)';})()}">${(()=>{const v=CP?.monthlyBudget?.[year]?.[month]?.otHrs?.actual||0;return v?v+' hrs':'—';})()}</div></div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+    <div class="budget-2col" style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
       <div>
         ${excelSectionsHTML(year,month) || `<div style="font-size:12px;font-weight:600;color:var(--text2);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between"><span>Category</span><button onclick="addBudgetCategory()" style="background:none;border:0.5px solid var(--border2);border-radius:6px;padding:3px 10px;font-size:11px;color:var(--accent);cursor:pointer">+ Add</button></div>
         ${catRows}`}
@@ -6008,10 +6249,15 @@ function openBudgetExcelSafe(pid){
  </div>
  <input type="file" id="import-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleImportFile(event)">
  <div style="margin-top:14px;padding:12px;background:#f5f3ff;border-radius:8px;font-size:12px;color:#6d28d9">
- <strong>Accepted Excel format:</strong><br>
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+ <strong>Accepted Excel format:</strong>
+ <button onclick="event.stopPropagation();downloadImportTemplate()" style="font-size:11px;padding:4px 10px;border:1px solid #7c3aed;border-radius:6px;background:white;color:#7c3aed;cursor:pointer;font-weight:600">⬇ Download Template</button>
+ </div>
         Column <strong>Task</strong> or <strong>Description</strong> — task name<br>
         Column <strong>Start Date</strong> or <strong>Start</strong> — start date (DD/MM/YYYY)<br>
-        Column <strong>End Date</strong> or <strong>Due Date</strong> — end date
+        Column <strong>End Date</strong> or <strong>Due Date</strong> — end date<br>
+        Column <strong>No</strong> (optional) — <code>1</code> = task, <code>1.1</code> = subtask, <code>1.1.1</code> = sub-subtask<br>
+        <span style="opacity:0.8">or column <strong>Level</strong> (1 / 2 / 3) — row belongs to the nearest row above with a lower level. Set the No column format to <strong>Text</strong> so <code>1.10</code> doesn't become <code>1.1</code>.</span>
  </div>
  <div id="import-error-msg" style="display:none;color:#dc2626;font-size:12px;margin-top:8px;padding:8px;background:#fef2f2;border-radius:6px"></div>
  </div>
@@ -6034,7 +6280,7 @@ function openBudgetExcelSafe(pid){
  <table style="width:100%;border-collapse:collapse;font-size:12px">
  <thead style="position:sticky;top:0;background:var(--bg2)">
  <tr>
- <th style="padding:8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text2)">#</th>
+ <th style="padding:8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text2)">No</th>
  <th style="padding:8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text2)">Task</th>
  <th style="padding:8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text2)">Start Date</th>
  <th style="padding:8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text2)">End Date</th>
@@ -6127,6 +6373,17 @@ function matchPriorityText(txt) {
   return 'Medium';
 }
 
+// ── Hierarchy helpers (task → subtask → sub-subtask) ──
+// Column "No": 1 / 1.1 / 1.1.1  (WBS)  — or column "Level": 1 / 2 / 3
+const IMPORT_MAX_DEPTH = 3;
+function findExactCol(headers, names) {
+  return headers.findIndex(h => names.includes(String(h||'').toLowerCase().trim().replace(/[.:]+$/,'')));
+}
+function normWbs(v) {
+  // "1.1." → "1.1", "1 . 2" → "1.2"; numbers come from the formatted (.w) text
+  return String(v ?? '').trim().replace(/\s+/g,'').replace(/\.+$/,'');
+}
+
 function processImportFile(file) {
   const reader = new FileReader();
   reader.onload = function(e) {
@@ -6134,6 +6391,8 @@ function processImportFile(file) {
       const wb = XLSX.read(e.target.result, { type: 'array', cellDates: false });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+      // Formatted text copy — used for the No column so "1.10" stays "1.10" when the cell is Text
+      const rowsTxt = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
       let headerRowIdx = -1;
       for (let i = 0; i < Math.min(rows.length, 10); i++) {
         const r = rows[i].map(c => String(c).toLowerCase());
@@ -6148,19 +6407,40 @@ function processImportFile(file) {
       const nc = findColIdx(headers, 'notes','nota','remark');
       const prc = findColIdx(headers, 'priority', 'keutamaan');
       const asc = findColIdx(headers, 'assignee', 'pic', 'person in charge', 'ditugaskan', 'responsible');
+      // exact match only — "no" must not hit "Notes"
+      const noc = findExactCol(headers, ['no','no.','wbs','item no','bil','#']);
+      const lvc = findExactCol(headers, ['level','lvl','tahap']);
       if (tc < 0) { showImportError('Task/Description column not found.'); return; }
+
       importParsedTasks = [];
+      let lastAtDepth = [];           // Level mode: last key seen at each depth
       for (let i = headerRowIdx + 1; i < rows.length; i++) {
         const row = rows[i];
         const title = String(row[tc]||'').trim();
         if (!title || title==='—' || title==='-') continue;
         const sd = sc >= 0 ? parseExcelDate(row[sc]) : null;
         const ed = ec >= 0 ? parseExcelDate(row[ec]) : null;
-        if (!sd && !ed) continue;
         const priorityRaw = prc >= 0 ? String(row[prc]||'').trim() : '';
         const assigneeRaw = asc >= 0 ? String(row[asc]||'').trim() : '';
         const matchedUid = matchUserByText(assigneeRaw);
+
+        // Hierarchy
+        let no = '', depth = 1, parentKey = null, err = '';
+        if (noc >= 0 && normWbs(rowsTxt[i]?.[noc] ?? row[noc])) {
+          no = normWbs(rowsTxt[i]?.[noc] ?? row[noc]);
+          if (!/^\d+(\.\d+)*$/.test(no)) { err = `No "${no}" is not valid (use 1, 1.1, 1.1.1)`; no = ''; }
+          else { depth = no.split('.').length; parentKey = depth > 1 ? no.split('.').slice(0,-1).join('.') : null; }
+        } else if (lvc >= 0 && String(row[lvc]).trim()) {
+          depth = Math.max(1, parseInt(row[lvc]) || 1);
+          parentKey = depth > 1 ? (lastAtDepth[depth-1] || null) : null;
+          if (depth > 1 && !parentKey) err = `Level ${depth} but no level ${depth-1} row above`;
+        }
+        const key = no || ('r' + i);
+        if (lvc >= 0 && noc < 0) { lastAtDepth[depth] = key; lastAtDepth.length = depth + 1; }
+        if (depth > IMPORT_MAX_DEPTH) err = `VELOXA supports max ${IMPORT_MAX_DEPTH} levels`;
+
         importParsedTasks.push({
+          key, no, depth, parentKey, excelRow: i + 1,
           title, startDate: sd||ed, dueDate: ed||sd,
           category: cc>=0?String(row[cc]||'').trim():'',
           notes: nc>=0?String(row[nc]||'').trim():'',
@@ -6169,14 +6449,71 @@ function processImportFile(file) {
           assigneeRaw,
           // If the name doesn't match a system user, keep it as an external assignee (not dropped)
           externalAssignee: (assigneeRaw && !matchedUid) ? assigneeRaw : '',
-          include: true
+          include: true, _err: err
         });
       }
+
+      // Validate links: duplicate No, missing parent
+      const byKey = {};
+      importParsedTasks.forEach(t => {
+        if (byKey[t.key]) { t._err = t._err || `Duplicate No "${t.no}" (Excel turned 1.10 into 1.1? set the column to Text)`; }
+        else byKey[t.key] = t;
+      });
+      importParsedTasks.forEach(t => {
+        if (t.parentKey && !byKey[t.parentKey] && !t._err) t._err = `Parent ${t.parentKey} not found in file`;
+      });
+
+      // Roll up dates: parent without its own dates takes min(start)/max(end) of its children (deepest first)
+      [...importParsedTasks].sort((a,b) => b.depth - a.depth).forEach(t => {
+        const p = t.parentKey && byKey[t.parentKey]; if (!p) return;
+        if (!p._rollStart || (t.startDate && t.startDate < p._rollStart)) p._rollStart = t.startDate || p._rollStart;
+        if (!p._rollEnd   || (t.dueDate   && t.dueDate   > p._rollEnd))   p._rollEnd   = t.dueDate   || p._rollEnd;
+      });
+      importParsedTasks.forEach(t => {
+        if (!t.startDate && t._rollStart) { t.startDate = t._rollStart; t._rolled = true; }
+        if (!t.dueDate   && t._rollEnd)   { t.dueDate   = t._rollEnd;   t._rolled = true; }
+        delete t._rollStart; delete t._rollEnd;
+      });
+
+      // Drop rows with no dates and no children (same as before — skips section headers / junk rows)
+      const hasKids = new Set(importParsedTasks.map(t => t.parentKey).filter(Boolean));
+      importParsedTasks = importParsedTasks.filter(t => t.startDate || t.dueDate || hasKids.has(t.key));
+      importParsedTasks.forEach(t => { if (t._err) t.include = false; });
+
       if (!importParsedTasks.length) { showImportError('No valid tasks found.'); return; }
       renderImportPreview(file.name);
     } catch(err) { showImportError('Failed to read Excel: ' + err.message); }
   };
   reader.readAsArrayBuffer(file);
+}
+
+// Downloadable template — No column stored as Text
+function downloadImportTemplate() {
+  const data = [
+    ['No','Task','Start Date','End Date','Priority','Assignee','Category','Notes'],
+    ['1','MACHINE P9','','','High','','PM',''],
+    ['1.1','CHANGE HYDRAULIC OIL','11/10/2026','11/10/2026','Medium','','',''],
+    ['1.2','CHECK PANEL HEATER','14/10/2026','16/10/2026','Medium','','',''],
+    ['1.2.1','Check heater element','14/10/2026','14/10/2026','Low','','',''],
+    ['1.2.2','Replace thermostat','15/10/2026','16/10/2026','Low','','',''],
+    ['2','MACHINE HP2','24/09/2026','24/09/2026','Medium','','PM','Parent with own dates'],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  for (let r = 1; r < data.length; r++) {           // force No + dates to text cells
+    ['A','C','D'].forEach(c => { const cell = ws[c + (r+1)]; if (cell) { cell.t = 's'; cell.z = '@'; } });
+  }
+  ws['!cols'] = [{wch:8},{wch:36},{wch:12},{wch:12},{wch:10},{wch:18},{wch:12},{wch:28}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tasks');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['How to use'],
+    ['No: 1 = task, 1.1 = subtask, 1.1.1 = sub-subtask (max 3 levels).'],
+    ['Keep the No column formatted as Text, otherwise Excel turns 1.10 into 1.1.'],
+    ['Parent row may leave dates blank — VELOXA uses earliest start / latest end of its children.'],
+    ['Dates: DD/MM/YYYY. Priority: Low / Medium / High / Critical.'],
+    ['Assignee: VELOXA user name or email. Names not in the system are kept as external assignees.'],
+  ]), 'Guide');
+  XLSX.writeFile(wb, 'VELOXA_Import_Template.xlsx');
 }
 
 function showImportError(msg) {
@@ -6186,10 +6523,29 @@ function showImportError(msg) {
 
 const PRIORITY_OPTS = ['Low','Medium','High','Critical'];
 
+// A row is imported only if it and every ancestor are ticked and valid
+function importEffective(t) {
+  const byKey = importEffective._map;
+  let cur = t, guard = 0;
+  while (cur && guard++ < 10) {
+    if (!cur.include || cur._err) return false;
+    cur = cur.parentKey ? byKey[cur.parentKey] : null;
+  }
+  return true;
+}
+function rebuildImportMap() {
+  importEffective._map = {};
+  importParsedTasks.forEach(t => { if (!importEffective._map[t.key]) importEffective._map[t.key] = t; });
+}
+
 function renderImportPreview(filename) {
+  rebuildImportMap();
   document.getElementById('import-step1').style.display = 'none';
   document.getElementById('import-step2').style.display = 'flex';
-  document.getElementById('import-preview-title').textContent = `📄 ${filename} — ${importParsedTasks.length} tasks found`;
+  const nSub = importParsedTasks.filter(t=>t.depth===2).length, nSS = importParsedTasks.filter(t=>t.depth===3).length;
+  document.getElementById('import-preview-title').textContent =
+    `📄 ${filename} — ${importParsedTasks.filter(t=>t.depth===1).length} tasks` + (nSub?`, ${nSub} subtasks`:'') + (nSS?`, ${nSS} sub-subtasks`:'');
+  importPreviewFile = filename;
   updateImportCount();
 
   const bulkAsEl = document.getElementById('import-bulk-assignee');
@@ -6203,78 +6559,129 @@ function renderImportPreview(filename) {
   tbody.innerHTML = '';
   importParsedTasks.forEach((t, i) => {
     const tr = document.createElement('tr');
+    const lvl = Math.min(t.depth, 3) - 1;
     tr.style.borderBottom = '1px solid var(--border)';
+    if (lvl) tr.style.background = lvl===1 ? 'rgba(124,58,237,0.03)' : 'rgba(124,58,237,0.06)';
+    const off = !importEffective(t);
+    if (off) tr.style.opacity = '0.5';
     const priorityOpts = PRIORITY_OPTS.map(p => `<option value="${p}" ${t.priority===p?'selected':''}>${p}</option>`).join('');
     const assigneeOpts = '<option value="">— Unassigned —</option>' + memberUsers.map(u => `<option value="${u.id}" ${t.assigneeUid===u.id?'selected':''}>${u.name||u.email}</option>`).join('');
     let assigneeCell;
     if (t.externalAssignee) {
       assigneeCell = `<select onchange="handleImportAssigneeChange(${i},this.value)" style="font-size:11px;padding:3px 5px;border-radius:5px;border:1px solid var(--border);width:100%">${assigneeOpts}</select>
-        <div style="font-size:9px;color:#7c3aed;margin-top:2px;display:flex;align-items:center;gap:3px">🔗 "${t.externalAssignee}" (external)<span onclick="clearImportExternal(${i})" style="cursor:pointer;color:#dc2626;font-weight:700">✕</span></div>`;
+        <div style="font-size:9px;color:#7c3aed;margin-top:2px;display:flex;align-items:center;gap:3px">🔗 "${escapeHtml(t.externalAssignee)}" (external)<span onclick="clearImportExternal(${i})" style="cursor:pointer;color:#dc2626;font-weight:700">✕</span></div>`;
     } else {
       assigneeCell = `<select onchange="handleImportAssigneeChange(${i},this.value)" style="font-size:11px;padding:3px 5px;border-radius:5px;border:1px solid var(--border);width:100%">${assigneeOpts}</select>`;
     }
-    tr.innerHTML = `<td style="padding:7px 8px;color:var(--text2)">${i+1}</td>
-      <td style="padding:7px 8px;font-weight:500">${t.title}</td>
-      <td style="padding:7px 8px;color:var(--text2);white-space:nowrap">${t.startDate||'—'}</td>
-      <td style="padding:7px 8px;color:var(--text2);white-space:nowrap">${t.dueDate||'—'}</td>
+    const tag = lvl===1 ? '<span style="font-size:9px;background:#ede9fe;color:#6d28d9;padding:1px 5px;border-radius:4px;margin-right:4px">SUB</span>'
+              : lvl===2 ? '<span style="font-size:9px;background:#ddd6fe;color:#5b21b6;padding:1px 5px;border-radius:4px;margin-right:4px">SUB-SUB</span>' : '';
+    const errHtml = t._err ? `<div style="font-size:10px;color:#dc2626;margin-top:2px">⚠ ${escapeHtml(t._err)} (row ${t.excelRow})</div>` : '';
+    const dateStyle = t._rolled ? 'color:#7c3aed;font-style:italic' : 'color:var(--text2)';
+    const rollTip = t._rolled ? ' title="Taken from its subtasks"' : '';
+    tr.innerHTML = `<td style="padding:7px 8px;color:var(--text2);white-space:nowrap">${escapeHtml(t.no || String(i+1))}</td>
+      <td style="padding:7px 8px;padding-left:${8+lvl*18}px;font-weight:${lvl?400:600}">${lvl?'<span style="color:var(--text3)">↳ </span>':''}${tag}${escapeHtml(t.title)}${errHtml}</td>
+      <td style="padding:7px 8px;${dateStyle};white-space:nowrap"${rollTip}>${t.startDate||'—'}</td>
+      <td style="padding:7px 8px;${dateStyle};white-space:nowrap"${rollTip}>${t.dueDate||'—'}</td>
       <td style="padding:5px 8px"><select onchange="importParsedTasks[${i}].priority=this.value" style="font-size:11px;padding:3px 5px;border-radius:5px;border:1px solid var(--border);width:100%">${priorityOpts}</select></td>
       <td style="padding:5px 8px">${assigneeCell}</td>
-      <td style="padding:7px 8px;text-align:center"><input type="checkbox" ${t.include?'checked':''} onchange="importParsedTasks[${i}].include=this.checked;updateImportCount()" style="width:15px;height:15px;cursor:pointer"></td>`;
+      <td style="padding:7px 8px;text-align:center"><input type="checkbox" ${t.include?'checked':''} ${t._err?'disabled':''} onchange="importParsedTasks[${i}].include=this.checked;renderImportPreview(importPreviewFile)" style="width:15px;height:15px;cursor:pointer"></td>`;
     tbody.appendChild(tr);
   });
 }
+let importPreviewFile = '';
 
 function handleImportAssigneeChange(i, uid) {
   importParsedTasks[i].assigneeUid = uid;
   if (uid) importParsedTasks[i].externalAssignee = ''; // system user picked → drop external
-  renderImportPreview(document.getElementById('import-preview-title').textContent.replace(/^📄 /,'').split(' — ')[0]);
+  renderImportPreview(importPreviewFile);
 }
 
 function clearImportExternal(i) {
   importParsedTasks[i].externalAssignee = '';
-  renderImportPreview(document.getElementById('import-preview-title').textContent.replace(/^📄 /,'').split(' — ')[0]);
+  renderImportPreview(importPreviewFile);
 }
 
 function applyBulkPriority(val) {
   if (!val) return;
   importParsedTasks.forEach(t => t.priority = val);
-  renderImportPreview(document.getElementById('import-preview-title').textContent.replace(/^📄 /,'').split(' — ')[0]);
+  renderImportPreview(importPreviewFile);
 }
 
 function applyBulkAssignee(val) {
   importParsedTasks.forEach(t => { t.assigneeUid = val; if (val) t.externalAssignee = ''; });
-  renderImportPreview(document.getElementById('import-preview-title').textContent.replace(/^📄 /,'').split(' — ')[0]);
+  renderImportPreview(importPreviewFile);
 }
 
 function updateImportCount() {
-  const n = importParsedTasks.filter(t=>t.include).length;
+  rebuildImportMap();
+  const n = importParsedTasks.filter(importEffective).length;
   document.getElementById('import-count').textContent = n;
   document.getElementById('import-confirm-btn').disabled = n===0;
 }
 
 async function confirmImportTasks() {
   if (!CPid) { showToast('⚠️ No project selected!'); return; }
-  const toImport = importParsedTasks.filter(t=>t.include);
+  rebuildImportMap();
+  const toImport = importParsedTasks.filter(importEffective);
   if (!toImport.length) return;
   const btn = document.getElementById('import-confirm-btn');
   btn.disabled = true; btn.textContent = '⏳ Importing...';
-  let ok=0, fail=0;
+
+  // Child count per parent (only children that are actually imported) → subtaskCount
+  const kidCount = {};
+  toImport.forEach(t => { if (t.parentKey) kidCount[t.parentKey] = (kidCount[t.parentKey]||0) + 1; });
+
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  const baseFields = t => ({
+    title: t.title, status: 'todo', priority: t.priority || 'Medium',
+    startDate: t.startDate||null, dueDate: t.dueDate||null,
+    progress: 0, assignees: t.assigneeUid ? [t.assigneeUid] : [],
+    externalAssignees: t.externalAssignee ? [t.externalAssignee] : [],
+    description: [t.category, t.notes].filter(Boolean).join(' — ') || '',
+    subtaskCount: kidCount[t.key] || 0,
+    createdAt: ts, createdBy: CU?.uid||null, source: 'excel_import'
+  });
+
+  // Pre-generate doc refs so the whole tree goes in batched writes (parents before children)
+  const refByKey = {};
+  let order = tasks.length ? Math.max(...tasks.map(t=>t.order||0)) : 0;
+  const writes = [];
   for (const t of toImport) {
-    try {
-      await taskCol().add({
-        title: t.title, status: 'todo', priority: t.priority || 'Medium',
-        startDate: t.startDate||null, dueDate: t.dueDate||null,
-        progress: 0, assignees: t.assigneeUid ? [t.assigneeUid] : [],
-        externalAssignees: t.externalAssignee ? [t.externalAssignee] : [],
-        description: [t.category, t.notes].filter(Boolean).join(' — ') || '',
-        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-        createdBy: CU?.uid||null, source: 'excel_import'
-      });
-      ok++;
-    } catch(e) { fail++; }
+    let ref;
+    if (t.depth === 1) ref = taskCol().doc();
+    else ref = refByKey[t.parentKey].collection('subtasks').doc();   // task/subtasks or subtask/subtasks
+    refByKey[t.key] = ref;
+    const data = baseFields(t);
+    if (t.depth === 1) data.order = (order += 1000);
+    writes.push({ ref, data });
   }
+
+  let ok = 0, fail = 0, importDebugErr = '';
+  for (let i = 0; i < writes.length; i += 400) {           // Firestore batch limit = 500
+    const chunk = writes.slice(i, i + 400);
+    const batch = db.batch();
+    chunk.forEach(w => batch.set(w.ref, w.data));
+    try { await batch.commit(); ok += chunk.length; }
+    catch(e) {
+      const paths = chunk.map(w => w.ref.path);
+      console.error('[import] code=' + e.code + ' | message=' + e.message + ' | batch=' + (i/400) + ' | docs=' + paths.length);
+      console.error('[import] first paths:\n' + paths.slice(0, 15).join('\n'));
+      console.error('[import] first data:', JSON.stringify(chunk[0].data));
+      fail += chunk.length;
+      importDebugErr = e.code + ': ' + e.message;
+    }
+  }
+
+  // Open the imported parents so the subtasks show right away
+  toImport.forEach(t => {
+    if (t.depth === 1 && kidCount[t.key]) expanded.add(refByKey[t.key].id);
+    if (t.depth === 2 && kidCount[t.key]) expanded.add(refByKey[t.parentKey].id + '/' + refByKey[t.key].id);
+  });
+
   btn.textContent = '✅ Import Tasks'; btn.disabled = false;
   closeImportExcelModal();
-  showToast(`✅ ${ok} tasks imported!${fail?' ⚠️ '+fail+' failed':''}`);
+  const n1 = toImport.filter(t=>t.depth===1).length, n2 = toImport.filter(t=>t.depth===2).length, n3 = toImport.filter(t=>t.depth===3).length;
+  showToast(fail ? `⚠️ ${ok} imported, ${fail} failed — ${importDebugErr}` : `✅ Imported ${n1} tasks` + (n2?`, ${n2} subtasks`:'') + (n3?`, ${n3} sub-subtasks`:''));
+  renderView();
 }
 </script>

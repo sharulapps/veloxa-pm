@@ -35,3 +35,30 @@
 - admin.html: Users table column "Project" relabelled "Plant" (it shows `u.plant`).
 - admin.html: Save Settings now merges into `settings/company` instead of overwriting it (previously wiped fields such as `otFilePassword`).
 - `firestore.rules`: draft with the paths the app now uses (sub-subtasks, subtask comments, amendments, notifications, sticky notes, settings). Not published.
+
+## 2026-10-02 (mobile)
+
+**Mobile responsive (≤768px)**
+- `index.html`: login card fits narrow screens (was fixed 400px, clipped); page scrolls when the keyboard is open.
+- `admin.html`: compact topbar, 2-column stats, scrollable tab bar, tables scroll sideways inside their card, single-column forms, Settings and Edit modal fit the screen.
+- `exec.html`: KPI cards 2 per row, all widgets single column (≤900px), topbar shows avatar only.
+- `app.html`: task detail / subtask panel is full screen; Add Task fields stack; MOM modal header and fields stack; Dashboard and Budget Monitor no longer cut off on the right; floating 🤖/📝 buttons hide while a modal, detail panel, chat or sidebar is open.
+- Inputs use 16px on phones so iOS Safari doesn't zoom in on focus.
+- Fixes (desktop too): MOM modal Cancel button text was invisible; admin Settings Reset/Save buttons were unstyled.
+
+## 2026-12-31 (merged from local copy)
+
+Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of the English + mobile versions:
+
+**app.html**
+- Time-based progress for In Progress tasks (elapsed / total days, capped at 100, never auto-completes); "Time elapsed" legend in Gantt.
+- Progress/status roll-up sub-subtask → subtask → task (`rollupTask`, `rollupStatusUpd`).
+- Deletion log: deleting a task/subtask/project writes to `projects/{pid}/activity` and notifies members (`logItemDeletion`).
+- `deleteProj` rewritten: chunked task deletes (still scoped with `taskColFor(pid)`), logging, member notifications.
+- Excel import: downloadable template, exact-column matching, WBS normalisation, re-import map.
+- Gantt toolbar wraps to a second line on desktop instead of overflowing.
+- Remaining Malay notification/toast text translated to English.
+
+**budget-excel.html** (Python engine)
+- PLAN uses the TOTAL PLAN column (I); rows with blank I are treated as removed and excluded.
+- Warns when a section's sub-total ACTUAL cell (J) is empty; warnings are sent to VELOXA with the sync payload.
