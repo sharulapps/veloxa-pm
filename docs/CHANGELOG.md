@@ -62,3 +62,9 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 **budget-excel.html** (Python engine)
 - PLAN uses the TOTAL PLAN column (I); rows with blank I are treated as removed and excluded.
 - Warns when a section's sub-total ACTUAL cell (J) is empty; warnings are sent to VELOXA with the sync payload.
+
+## 2026-12-31 (PWA)
+
+- index/app/admin/exec now link `manifest.json`, set theme-color and Apple touch icon, and register `/sw.js`. Before this, nothing linked them, so the app could not be installed.
+- `sw.js` rewritten: page navigations are network first (always the latest deploy), with a cached copy or an "offline" page as fallback. Handles the Cloudflare `/app.html` → `/app` redirect. CDN libraries and icons are cache first. Firebase, Worker and same-origin JS are never intercepted. Cache version `v2` clears the old caches.
+- `manifest.json`: removed the fake screenshot (it was the icon), icons marked `any`, and the shortcut now opens `/app` (the old `?view=mytasks` was never handled).
