@@ -426,7 +426,7 @@ Kamu boleh membantu dengan:
 Jawab dalam Bahasa Malaysia (Bahasa Rojak ok). Jawapan mestilah ringkas dan berguna. Jangan terlalu panjang.
 
 Soalan user: ${data.message}`;
-        const chatRes = await fetch(
+        const chatRes = await geminiFetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${env.GEMINI_API_KEY}`,
           {
             method: "POST",
@@ -447,7 +447,7 @@ Soalan user: ${data.message}`;
       default:
         return jsonRes({ error: "Unknown AI type" }, 400, origin);
     }
-    const gemRes = await fetch(
+    const gemRes = await geminiFetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${env.GEMINI_API_KEY}`,
       {
         method: "POST",
@@ -479,6 +479,21 @@ Soalan user: ${data.message}`;
   }
 }
 __name(handleAI, "handleAI");
+// Gemini sometimes takes very long. Cloudflare cuts a request at ~100 s (error 524, plain text),
+// so give each attempt 45 s, retry once on timeout / 429 / 5xx, then return a clean JSON error.
+async function geminiFetch(url, init) {
+  let last;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(45e3) });
+      if ((res.status === 429 || res.status >= 500) && attempt === 0) { last = new Error("Gemini HTTP " + res.status); continue; }
+      return res;
+    } catch (e) {
+      last = e.name === "TimeoutError" || e.name === "AbortError" ? new Error("The AI took too long to answer. Please try again.") : e;
+    }
+  }
+  throw last;
+}
 function jsonRes(data, status, origin) {
   const cors = corsHeaders(origin);
   cors["Content-Type"] = "application/json";
@@ -581,7 +596,7 @@ async function handleAgent(request, env, origin) {
     const { contents, context } = JSON.parse(raw);
     if (!Array.isArray(contents) || !contents.length) return jsonRes({ error: "Missing contents" }, 400, origin);
     const model = env.AGENT_MODEL || "gemini-3.1-flash-lite";
-    const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
+    const gemRes = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
