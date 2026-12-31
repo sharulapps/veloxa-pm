@@ -1,68 +1,81 @@
-// ============================================================
-// VELOXA Email Worker — Cloudflare Worker
-// Deploy kat: https://dash.cloudflare.com/workers
-// Set environment variable: RESEND_API_KEY = re_xxxx
-// ============================================================
+// VELOXA Worker (veloxa-email-worker): email via Resend, R2 files, AI (/ai) and AI agent (/agent).
+// Synced from the live Worker on 2026-12-31. Deploy by pasting this whole file into
+// Cloudflare → Workers & Pages → veloxa-email-worker → Edit code → Deploy.
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-const ALLOWED_ORIGINS = [
-  'https://veloxa-pm.pages.dev',
-  'https://veloxa-mnsb.pages.dev',
-  'https://veloxa-email-worker.snsgoldresources.workers.dev',
-  'http://localhost',
-  'http://127.0.0.1',
-  'null'
+// worker.js
+var ALLOWED_ORIGINS = [
+  "https://veloxa-pm.pages.dev",
+  "https://veloxa-mnsb.pages.dev",
+  "https://veloxa-email-worker.snsgoldresources.workers.dev",
+  "https://veloxa-manage.pages.dev",
+  "http://localhost",
+  "http://127.0.0.1",
+  "null"
 ];
-
-const corsHeaders = (origin) => ({
-  'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Content-Type': 'application/json',
-});
-
-export default {
+// Cloudflare Pages preview deploys (https://<hash or branch>.veloxa-manage.pages.dev) and local dev ports
+var isAllowedOrigin = /* @__PURE__ */ __name((origin) => ALLOWED_ORIGINS.includes(origin) || /^https:\/\/[a-z0-9-]+\.veloxa-manage\.pages\.dev$/.test(origin) || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin), "isAllowedOrigin");
+var corsHeaders = /* @__PURE__ */ __name((origin) => ({
+  "Access-Control-Allow-Origin": isAllowedOrigin(origin) ? origin : ALLOWED_ORIGINS[0],
+  "Vary": "Origin",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-File-Name, X-File-Type, X-Project-Id, X-User-Id",
+  "Content-Type": "application/json"
+}), "corsHeaders");
+var worker_default = {
   async fetch(request, env) {
-    const origin = request.headers.get('Origin') || '';
-
-    // Handle CORS preflight
-    if (request.method === 'OPTIONS') {
+    const origin = request.headers.get("Origin") || "";
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-
-    // Only allow POST
-    if (request.method !== 'POST') {
-      return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-        status: 405, headers: corsHeaders(origin)
+    if (request.method === "GET" && url.pathname === "/files") {
+      return await listFiles(request, env, origin);
+    }
+    if (request.method === "DELETE" && url.pathname === "/delete") {
+      return await deleteFile(request, env, origin);
+    }
+    if (request.method === "POST" && url.pathname === "/upload") {
+      return await uploadFile(request, env, origin);
+    }
+    if (request.method === "POST" && url.pathname === "/ai") {
+      return await handleAI(request, env, origin);
+    }
+    if (request.method === "POST" && url.pathname === "/agent") {
+      return await handleAgent(request, env, origin);
+    }
+    if (request.method !== "POST") {
+      return new Response(JSON.stringify({ error: "Method not allowed" }), {
+        status: 405,
+        headers: corsHeaders(origin)
       });
     }
-
     try {
       const body = await request.json();
       const { type } = body;
-
-      if (type === 'welcome') {
+      if (type === "welcome") {
         return await sendWelcome(body, env, origin);
-      } else if (type === 'reset') {
+      } else if (type === "reset") {
         return await sendReset(body, env, origin);
-      } else if (type === 'mom') {
+      } else if (type === "mom") {
         return await sendMomEmail(body, env, origin);
       } else {
-        return new Response(JSON.stringify({ error: 'Unknown email type' }), {
-          status: 400, headers: corsHeaders(origin)
+        return new Response(JSON.stringify({ error: "Unknown email type" }), {
+          status: 400,
+          headers: corsHeaders(origin)
         });
       }
     } catch (err) {
       return new Response(JSON.stringify({ error: err.message }), {
-        status: 500, headers: corsHeaders(origin)
+        status: 500,
+        headers: corsHeaders(origin)
       });
     }
   }
 };
-
-// ── WELCOME EMAIL ──────────────────────────────────────────
 async function sendWelcome(data, env, origin) {
   const { to_name, to_email, temp_pass, role, company, login_url } = data;
-
   const html = `
 <!DOCTYPE html>
 <html>
@@ -98,15 +111,15 @@ async function sendWelcome(data, env, origin) {
         <!-- Body -->
         <tr>
           <td style="padding:36px 40px">
-            <h2 style="color:#0d1526;font-size:22px;margin:0 0 8px">Welcome, ${to_name}! 👋</h2>
+            <h2 style="color:#0d1526;font-size:22px;margin:0 0 8px">Selamat datang, ${to_name}! \u{1F44B}</h2>
             <p style="color:#4a5578;font-size:14px;line-height:1.6;margin:0 0 24px">
-              Your VELOXA account has been created by admin <strong>${company}</strong>. 
-              Use the credentials below to sign in for the first time.
+              Akaun VELOXA anda telah berjaya dicipta oleh admin <strong>${company}</strong>. 
+              Gunakan maklumat di bawah untuk log masuk buat pertama kali.
             </p>
 
             <!-- Credentials Box -->
             <div style="background:#f4f6fb;border:1px solid #dde2f0;border-radius:12px;padding:20px 24px;margin-bottom:24px">
-              <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#8896b8;margin:0 0 14px">Sign In Credentials</p>
+              <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#8896b8;margin:0 0 14px">Maklumat Log Masuk</p>
               <table width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="padding-bottom:10px">
@@ -116,7 +129,7 @@ async function sendWelcome(data, env, origin) {
                 </tr>
                 <tr>
                   <td style="padding-bottom:10px">
-                    <span style="font-size:12px;color:#8896b8;display:block;margin-bottom:3px">Temporary Password</span>
+                    <span style="font-size:12px;color:#8896b8;display:block;margin-bottom:3px">Password Sementara</span>
                     <span style="font-size:15px;font-weight:700;color:#1a56db;font-family:'Courier New',monospace;background:#dbeafe;padding:4px 10px;border-radius:6px">${temp_pass}</span>
                   </td>
                 </tr>
@@ -130,18 +143,18 @@ async function sendWelcome(data, env, origin) {
             </div>
 
             <p style="color:#dc2626;font-size:12px;background:#fee2e2;border-radius:8px;padding:10px 14px;margin:0 0 24px">
-              ⚠️ <strong>Change your password</strong> as soon as you sign in for the first time.
+              \u26A0\uFE0F <strong>Tukar password anda</strong> sebaik sahaja log masuk buat pertama kali.
             </p>
 
             <!-- CTA Button -->
             <div style="text-align:center;margin-bottom:24px">
               <a href="${login_url}" style="display:inline-block;background:linear-gradient(135deg,#1a56db,#2563eb);color:white;text-decoration:none;padding:14px 36px;border-radius:10px;font-size:15px;font-weight:700;letter-spacing:0.3px;box-shadow:0 4px 14px rgba(26,86,219,0.3)">
-                Sign In to VELOXA →
+                Log Masuk ke VELOXA \u2192
               </a>
             </div>
 
             <p style="color:#8896b8;font-size:12px;text-align:center;margin:0">
-              If you have any issues, contact admin at <a href="mailto:${data.admin_email||''}" style="color:#1a56db">${data.admin_email||company}</a>
+              Jika ada masalah, hubungi admin di <a href="mailto:${data.admin_email || ""}" style="color:#1a56db">${data.admin_email || company}</a>
             </p>
           </td>
         </tr>
@@ -149,7 +162,7 @@ async function sendWelcome(data, env, origin) {
         <!-- Footer -->
         <tr>
           <td style="background:#f4f6fb;border-top:1px solid #dde2f0;padding:20px 40px;text-align:center">
-            <p style="color:#8896b8;font-size:11px;margin:0">© ${new Date().getFullYear()} VELOXA · ${company} · This email was auto-generated</p>
+            <p style="color:#8896b8;font-size:11px;margin:0">\xA9 ${(/* @__PURE__ */ new Date()).getFullYear()} VELOXA \xB7 ${company} \xB7 Email ini dijana secara automatik</p>
           </td>
         </tr>
 
@@ -158,32 +171,29 @@ async function sendWelcome(data, env, origin) {
   </table>
 </body>
 </html>`;
-
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
     headers: {
-      'Authorization': `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
+      "Authorization": `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || 'veloxa.mnsb.com'}>`,
-      to:   [to_email],
-      subject: `Welcome to VELOXA, ${to_name}! 🎉`,
-      html,
-    }),
+      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || "veloxa.mnsb.com"}>`,
+      to: [to_email],
+      subject: `Selamat datang ke VELOXA, ${to_name}! \u{1F389}`,
+      html
+    })
   });
-
   const result = await res.json();
-  if (!res.ok) throw new Error(result.message || 'Resend error');
+  if (!res.ok) throw new Error(result.message || "Resend error");
   return new Response(JSON.stringify({ success: true, id: result.id }), {
-    status: 200, headers: corsHeaders(origin)
+    status: 200,
+    headers: corsHeaders(origin)
   });
 }
-
-// ── RESET PASSWORD EMAIL ───────────────────────────────────
+__name(sendWelcome, "sendWelcome");
 async function sendReset(data, env, origin) {
   const { to_name, to_email, reset_link, company } = data;
-
   const html = `
 <!DOCTYPE html>
 <html>
@@ -199,27 +209,27 @@ async function sendReset(data, env, origin) {
         </tr>
         <tr>
           <td style="padding:36px 40px">
-            <h2 style="color:#0d1526;font-size:20px;margin:0 0 12px">Reset Password 🔑</h2>
+            <h2 style="color:#0d1526;font-size:20px;margin:0 0 12px">Reset Password \u{1F511}</h2>
             <p style="color:#4a5578;font-size:14px;line-height:1.6;margin:0 0 24px">
-              Hi <strong>${to_name}</strong>, we received a password reset request for your VELOXA account.
-              Click the button below to set a new password.
+              Hi <strong>${to_name}</strong>, kami terima permintaan reset password untuk akaun VELOXA anda.
+              Klik butang di bawah untuk set password baru.
             </p>
             <div style="text-align:center;margin-bottom:24px">
               <a href="${reset_link}" style="display:inline-block;background:linear-gradient(135deg,#1a56db,#2563eb);color:white;text-decoration:none;padding:14px 36px;border-radius:10px;font-size:15px;font-weight:700;box-shadow:0 4px 14px rgba(26,86,219,0.3)">
-                Reset Password →
+                Reset Password \u2192
               </a>
             </div>
             <p style="color:#8896b8;font-size:12px;text-align:center;margin:0 0 8px">
-              This link will expire in <strong>1 hour</strong>.
+              Link ini akan tamat tempoh dalam <strong>1 jam</strong>.
             </p>
             <p style="color:#8896b8;font-size:12px;text-align:center;margin:0">
-              If you did not request a password reset, please ignore this email.
+              Jika anda tidak meminta reset password, abaikan email ini.
             </p>
           </td>
         </tr>
         <tr>
           <td style="background:#f4f6fb;border-top:1px solid #dde2f0;padding:16px 40px;text-align:center">
-            <p style="color:#8896b8;font-size:11px;margin:0">© ${new Date().getFullYear()} VELOXA · ${company}</p>
+            <p style="color:#8896b8;font-size:11px;margin:0">\xA9 ${(/* @__PURE__ */ new Date()).getFullYear()} VELOXA \xB7 ${company}</p>
           </td>
         </tr>
       </table>
@@ -227,47 +237,373 @@ async function sendReset(data, env, origin) {
   </table>
 </body>
 </html>`;
-
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
     headers: {
-      'Authorization': `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
+      "Authorization": `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || 'veloxa.mnsb.com'}>`,
-      to:   [to_email],
+      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || "veloxa.mnsb.com"}>`,
+      to: [to_email],
       subject: `Reset Password VELOXA`,
-      html,
-    }),
+      html
+    })
   });
-
   const result = await res.json();
-  if (!res.ok) throw new Error(result.message || 'Resend error');
+  if (!res.ok) throw new Error(result.message || "Resend error");
   return new Response(JSON.stringify({ success: true, id: result.id }), {
-    status: 200, headers: corsHeaders(origin)
+    status: 200,
+    headers: corsHeaders(origin)
   });
 }
-
-// ── MOM EMAIL ──────────────────────────────────────────────
+__name(sendReset, "sendReset");
 async function sendMomEmail(data, env, origin) {
   const { to_name, to_email, subject, html, company } = data;
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
     headers: {
-      'Authorization': `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
+      "Authorization": `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || 'resend.dev'}>`,
-      to:   [to_email],
-      subject: subject || 'VELOXA Minutes of Meeting',
-      html,
-    }),
+      from: `${company} VELOXA <noreply@${env.FROM_DOMAIN || "resend.dev"}>`,
+      to: [to_email],
+      subject: subject || "Minit Mesyuarat VELOXA",
+      html
+    })
   });
   const result = await res.json();
-  if (!res.ok) throw new Error(result.message || 'Resend error');
+  if (!res.ok) throw new Error(result.message || "Resend error");
   return new Response(JSON.stringify({ success: true, id: result.id }), {
-    status: 200, headers: corsHeaders(origin)
+    status: 200,
+    headers: corsHeaders(origin)
   });
 }
+__name(sendMomEmail, "sendMomEmail");
+async function uploadFile(request, env, origin) {
+  try {
+    if (!env.R2) return jsonRes({ error: "R2 not bound" }, 500, origin);
+    const fileName = request.headers.get("X-File-Name") || "untitled";
+    const fileType = request.headers.get("X-File-Type") || "application/octet-stream";
+    const projectId = request.headers.get("X-Project-Id") || "general";
+    const userId = request.headers.get("X-User-Id") || "";
+    const key = `${projectId}/${Date.now()}_${sanitizeFileName(fileName)}`;
+    const body = await request.arrayBuffer();
+    await env.R2.put(key, body, {
+      httpMetadata: { contentType: fileType },
+      customMetadata: { originalName: fileName, uploadedBy: userId, projectId }
+    });
+    const fileUrl = `${env.R2_PUBLIC_URL}/${key}`;
+    return jsonRes({ success: true, key, url: fileUrl, name: fileName, size: body.byteLength }, 200, origin);
+  } catch (e) {
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+__name(uploadFile, "uploadFile");
+async function listFiles(request, env, origin) {
+  try {
+    if (!env.R2) return jsonRes({ error: "R2 not bound" }, 500, origin);
+    const url = new URL(request.url);
+    const projectId = url.searchParams.get("projectId") || "";
+    if (!projectId) return jsonRes({ error: "Missing projectId" }, 400, origin);
+    const listed = await env.R2.list({ prefix: `${projectId}/` });
+    const files = listed.objects.map((obj) => ({
+      key: obj.key,
+      name: obj.customMetadata?.originalName || obj.key.split("/").pop(),
+      size: obj.size,
+      uploaded: obj.uploaded,
+      url: `${env.R2_PUBLIC_URL}/${obj.key}`,
+      uploadedBy: obj.customMetadata?.uploadedBy || ""
+    }));
+    return jsonRes({ files }, 200, origin);
+  } catch (e) {
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+__name(listFiles, "listFiles");
+async function deleteFile(request, env, origin) {
+  try {
+    if (!env.R2) return jsonRes({ error: "R2 not bound" }, 500, origin);
+    const { key } = await request.json();
+    if (!key) return jsonRes({ error: "Missing key" }, 400, origin);
+    await env.R2.delete(key);
+    return jsonRes({ success: true }, 200, origin);
+  } catch (e) {
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+__name(deleteFile, "deleteFile");
+async function handleAI(request, env, origin) {
+  try {
+    if (!env.GEMINI_API_KEY) return jsonRes({ error: "Gemini API key not configured" }, 500, origin);
+    const body = await request.json();
+    const { type, data } = body;
+    let prompt = "";
+    switch (type) {
+      case "mom_summarize":
+        prompt = `Kamu adalah AI assistant untuk sistem pengurusan projek VELOXA syarikat Malaysia.
+Tugas: Ubah nota kasar meeting di bawah kepada minit mesyuarat yang proper dalam format JSON.
+
+Nota kasar:
+${data.notes}
+
+Maklumat meeting:
+- Tajuk: ${data.title || "Mesyuarat"}
+- Tarikh: ${data.date || "Tidak dinyatakan"}
+- Projek: ${data.project || "Tidak dinyatakan"}
+
+Jawab HANYA dalam JSON format ini, tiada teks lain:
+{
+  "items": [
+    {
+      "no": 1,
+      "item": "Tajuk perkara perbincangan",
+      "action": "Tindakan yang perlu diambil",
+      "pic": "Nama PIC",
+      "date": "YYYY-MM-DD atau kosong"
+    }
+  ],
+  "summary": "Ringkasan keseluruhan meeting dalam 2-3 ayat"
+}`;
+        break;
+      case "task_suggest":
+        prompt = `Kamu adalah AI assistant untuk sistem pengurusan projek VELOXA.
+Berikan cadangan untuk task berikut dalam format JSON.
+
+Task: ${data.title}
+Deskripsi: ${data.description || "Tiada"}
+Projek: ${data.project || "Tidak dinyatakan"}
+Tasks sedia ada dalam projek: ${JSON.stringify(data.existingTasks || []).substring(0, 500)}
+
+Jawab HANYA dalam JSON format ini:
+{
+  "priority": "Critical/High/Medium/Low",
+  "priority_reason": "Sebab cadangan priority",
+  "suggested_duration_days": 3,
+  "start_date_suggestion": "cadangan bila mula (relative, e.g. 'Boleh mula segera' atau 'Selepas task X selesai')",
+  "tags": ["tag1", "tag2"],
+  "notes": "Nota atau cadangan tambahan"
+}`;
+        break;
+      case "project_summary":
+        prompt = `Kamu adalah AI assistant untuk sistem pengurusan projek VELOXA.
+Berikan ringkasan status projek berikut dalam Bahasa Malaysia.
+
+Nama Projek: ${data.projectName}
+Tasks:
+${JSON.stringify(data.tasks || []).substring(0, 2e3)}
+
+Jawab HANYA dalam JSON format ini:
+{
+  "overall_status": "On Track/At Risk/Behind Schedule/Completed",
+  "progress_percentage": 45,
+  "summary": "Ringkasan status projek dalam 2-3 ayat",
+  "highlights": ["pencapaian atau isu penting 1", "pencapaian atau isu penting 2"],
+  "recommendations": ["cadangan tindakan 1", "cadangan tindakan 2"],
+  "risk_level": "Low/Medium/High",
+  "risk_reason": "Sebab risk level ini"
+}`;
+        break;
+      case "sidekick_chat":
+        const history = (data.history || []).map((h) => ({
+          role: h.role === "user" ? "user" : "model",
+          parts: [{ text: h.text }]
+        }));
+        const chatPrompt = `Kamu adalah Sidekick AI untuk VELOXA, sistem pengurusan projek MNSB (Menang Nusantara Sdn Bhd), syarikat pembuatan Malaysia.
+
+Context projek semasa:
+- Projek: ${data.project || "Tidak dinyatakan"}
+- Bilangan tasks: ${data.taskCount || 0}
+- Tasks: ${JSON.stringify(data.recentTasks || []).substring(0, 1e3)}
+
+Kamu boleh membantu dengan:
+- Menjawab soalan pasal projek
+- Mencadangkan cara organize tasks
+- Memberikan tips pengurusan projek
+- Menganalisis status projek
+
+Jawab dalam Bahasa Malaysia (Bahasa Rojak ok). Jawapan mestilah ringkas dan berguna. Jangan terlalu panjang.
+
+Soalan user: ${data.message}`;
+        const chatRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${env.GEMINI_API_KEY}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [
+                ...history,
+                { role: "user", parts: [{ text: chatPrompt }] }
+              ],
+              generationConfig: { maxOutputTokens: 500, temperature: 0.7 }
+            })
+          }
+        );
+        const chatData = await chatRes.json();
+        if (!chatRes.ok) throw new Error(chatData.error?.message || "Gemini error");
+        const chatReply = chatData.candidates?.[0]?.content?.parts?.[0]?.text || "Maaf, tiada respons.";
+        return jsonRes({ success: true, type: "chat", reply: chatReply }, 200, origin);
+      default:
+        return jsonRes({ error: "Unknown AI type" }, 400, origin);
+    }
+    const gemRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${env.GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 1e3, temperature: 0.3 }
+        })
+      }
+    );
+    const gemData = await gemRes.json();
+    console.log("Gemini raw:", JSON.stringify(gemData).substring(0, 600));
+    if (!gemRes.ok) throw new Error(gemData.error?.message || "Gemini API error");
+    let rawText = gemData.candidates?.[0]?.content?.parts?.[0]?.text || gemData.candidates?.[0]?.output || gemData.text || "";
+    if (!rawText) {
+      return jsonRes({ success: false, type, debug: JSON.stringify(gemData).substring(0, 500) }, 200, origin);
+    }
+    const cleanText = rawText.replace(/^```json\s*/gm, "").replace(/^```\s*/gm, "").trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(cleanText);
+    } catch (e) {
+      return jsonRes({ success: true, type, raw: cleanText }, 200, origin);
+    }
+    return jsonRes({ success: true, type, result: parsed }, 200, origin);
+  } catch (e) {
+    console.error("AI error:", e);
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+__name(handleAI, "handleAI");
+function jsonRes(data, status, origin) {
+  const cors = corsHeaders(origin);
+  cors["Content-Type"] = "application/json";
+  return new Response(JSON.stringify(data), { status, headers: cors });
+}
+__name(jsonRes, "jsonRes");
+function sanitizeFileName(name) {
+  return name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
+}
+__name(sanitizeFileName, "sanitizeFileName");
+
+// ============================================================
+// AI AGENT (/agent) — Sidekick with tools
+// The model only *proposes* tool calls. app.html runs them in the browser with the
+// signed-in user's own Firestore access, and every write needs the user's Confirm.
+// This Worker never reads or writes Firestore.
+// ============================================================
+var FIREBASE_PROJECT_ID_DEFAULT = "veloxa-pm";
+var JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+var jwksCache = { keys: null, exp: 0 };
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function getJwks() {
+  if (jwksCache.keys && Date.now() < jwksCache.exp) return jwksCache.keys;
+  const res = await fetch(JWKS_URL);
+  if (!res.ok) throw new Error("Could not load Firebase signing keys");
+  const maxAge = parseInt((res.headers.get("cache-control") || "").match(/max-age=(\d+)/)?.[1] || "3600", 10);
+  jwksCache = { keys: (await res.json()).keys || [], exp: Date.now() + maxAge * 1e3 };
+  return jwksCache.keys;
+}
+// Verifies a Firebase Auth ID token (RS256). Returns its payload or throws.
+async function verifyFirebaseToken(token, projectId) {
+  const parts = (token || "").split(".");
+  if (parts.length !== 3) throw new Error("Missing or malformed token");
+  const dec = (p) => JSON.parse(new TextDecoder().decode(b64urlToBytes(p)));
+  const header = dec(parts[0]), payload = dec(parts[1]);
+  if (header.alg !== "RS256") throw new Error("Bad token algorithm");
+  const now = Math.floor(Date.now() / 1e3);
+  if (payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}`) throw new Error("Token is for another project");
+  if (!payload.sub || payload.exp < now || payload.iat > now + 300) throw new Error("Token expired");
+  const jwk = (await getJwks()).find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error("Unknown token key");
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  if (!ok) throw new Error("Bad token signature");
+  return payload;
+}
+var DATE = { type: "string", description: "Date as YYYY-MM-DD" };
+var STATUS = { type: "string", enum: ["todo", "progress", "review", "stuck", "done"], description: "todo = Not Started, progress = In Progress, review = In Review, stuck = Stuck, done = Done" };
+var PRIORITY = { type: "string", enum: ["Low", "Medium", "High", "Critical"] };
+var NAMES = { type: "array", items: { type: "string" }, description: "People's names as the user wrote them. Replaces the current assignees." };
+var AGENT_TOOLS = [
+  { name: "list_tasks", description: "List tasks in the current project. Use filters to keep results small.", parameters: { type: "object", properties: {
+    status: STATUS, overdue_only: { type: "boolean" }, due_within_days: { type: "integer", description: "Only tasks due from today up to this many days ahead" },
+    assignee_name: { type: "string" }, search: { type: "string", description: "Text to find in the title" },
+    include_subtasks: { type: "boolean", description: "Also return level-2 subtasks of each task (slower)" } } } },
+  { name: "get_task", description: "Get one task with its subtasks and sub-subtasks.", parameters: { type: "object", properties: { task_id: { type: "string" } }, required: ["task_id"] } },
+  { name: "find_people", description: "Find VELOXA users by name, to check who a name refers to before assigning.", parameters: { type: "object", properties: { name: { type: "string" } }, required: ["name"] } },
+  { name: "create_task", description: "Propose a new main task in the current project. Not saved until the user confirms.", parameters: { type: "object", properties: {
+    title: { type: "string" }, start_date: DATE, due_date: DATE, assignee_names: NAMES, priority: PRIORITY, status: STATUS, description: { type: "string" } }, required: ["title"] } },
+  { name: "create_subtask", description: "Propose a new subtask under a main task (or a sub-subtask under a subtask when parent_subtask_id is given). Not saved until the user confirms.", parameters: { type: "object", properties: {
+    task_id: { type: "string" }, parent_subtask_id: { type: "string" }, title: { type: "string" }, start_date: DATE, due_date: DATE, assignee_names: NAMES, priority: PRIORITY }, required: ["task_id", "title"] } },
+  { name: "update_task", description: "Propose changes to a task, subtask (give subtask_id) or sub-subtask (give subtask_id and subsubtask_id). Only include fields that change. Not saved until the user confirms.", parameters: { type: "object", properties: {
+    task_id: { type: "string" }, subtask_id: { type: "string" }, subsubtask_id: { type: "string" },
+    title: { type: "string" }, status: STATUS, progress: { type: "integer", description: "0-100" }, start_date: DATE, due_date: DATE, assignee_names: NAMES, priority: PRIORITY }, required: ["task_id"] } }
+];
+function agentSystemPrompt(ctx) {
+  return `You are "My Buddy", the AI agent inside VELOXA, the project management app of MNSB (Menang Nusantara Sdn Bhd), a Malaysian automotive parts manufacturer. Most work is maintenance and preventive maintenance (PM) for the M1 plant.
+
+Today is ${ctx.today || "unknown"} (Malaysia time). The user is ${ctx.userName || "a user"} (role: ${ctx.role || "unknown"}). Current project: "${ctx.project || "none"}".
+
+How to work:
+- Use the tools to look things up. Never guess task ids, dates or names: call list_tasks / get_task / find_people first.
+- create_task, create_subtask and update_task only PROPOSE changes. The app shows them to the user with Confirm / Cancel. After proposing, tell the user briefly what you proposed and that they need to press Confirm. Never say a change is saved.
+- You cannot delete anything. If asked, tell the user to delete it themselves in VELOXA.
+- Dates are YYYY-MM-DD. A due date must not be before the start date. Work out relative dates ("next Friday", "1 Feb") from today.
+- If a name matches several people or nobody, ask the user which person they mean.
+- Propose at most 20 changes per request. For bigger jobs, ask the user to split it.
+- Only the current project is available. If the user asks about another project, tell them to open it first.
+- Reply in the same language the user writes in (Malay, English or a mix). Keep answers short and practical. Plain text only, no markdown tables.`;
+}
+async function handleAgent(request, env, origin) {
+  try {
+    if (!env.GEMINI_API_KEY) return jsonRes({ error: "Gemini API key not configured" }, 500, origin);
+    const auth = request.headers.get("Authorization") || "";
+    let user;
+    try {
+      user = await verifyFirebaseToken(auth.replace(/^Bearer\s+/i, ""), env.FIREBASE_PROJECT_ID || FIREBASE_PROJECT_ID_DEFAULT);
+    } catch (e) {
+      return jsonRes({ error: "Not signed in: " + e.message }, 401, origin);
+    }
+    const raw = await request.text();
+    if (raw.length > 200000) return jsonRes({ error: "Conversation too long. Start a new chat." }, 413, origin);
+    const { contents, context } = JSON.parse(raw);
+    if (!Array.isArray(contents) || !contents.length) return jsonRes({ error: "Missing contents" }, 400, origin);
+    const model = env.AGENT_MODEL || "gemini-3.1-flash-lite";
+    const gemRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: agentSystemPrompt(context || {}) }] },
+        contents: contents.slice(-40),
+        tools: [{ functionDeclarations: AGENT_TOOLS }],
+        toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+        generationConfig: { temperature: 0.2, maxOutputTokens: 2048 }
+      })
+    });
+    const gem = await gemRes.json();
+    if (!gemRes.ok) throw new Error(gem.error?.message || "Gemini API error");
+    const cand = gem.candidates?.[0];
+    if (!cand?.content) return jsonRes({ error: "No answer from the model (" + (cand?.finishReason || gem.promptFeedback?.blockReason || "unknown") + ")" }, 502, origin);
+    console.log("[agent]", user.sub, cand.finishReason, (cand.content.parts || []).map((p) => p.functionCall ? "call:" + p.functionCall.name : "text").join(","));
+    // Return the model turn verbatim: Gemini needs its parts (incl. thought signatures) echoed back next round
+    return jsonRes({ success: true, content: cand.content, finishReason: cand.finishReason }, 200, origin);
+  } catch (e) {
+    console.error("Agent error:", e);
+    return jsonRes({ error: e.message }, 500, origin);
+  }
+}
+export {
+  worker_default as default
+};

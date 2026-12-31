@@ -17,7 +17,7 @@ public/                 ← the website. Cloudflare Pages output dir. Everything
   firebase-config.js    FIREBASE_CONFIG, RESEND_CONFIG.workerUrl, APP_CONFIG fallback
   setup-tool.html       legacy first-time setup generator (Malay UI, old rules) — not used day to day
   manifest.json, sw.js, icon-*.png   PWA: index/app/admin/exec link the manifest and register /sw.js (network-first pages, offline fallback)
-worker/                 Cloudflare Worker source (OUTDATED copy — see worker/README.md). Not deployed by Pages.
+worker/                 Cloudflare Worker source, synced with live 2026-12-31 (see worker/README.md). Deployed by hand (paste into dashboard), not by Pages.
 firestore.rules         DRAFT rules (not what's live). Not deployed by Pages.
 scripts/telegram-reminder.mjs   daily Telegram reminder (overdue / due today / due soon). Run by .github/workflows/telegram-reminder.yml. No npm deps. Setup: docs/telegram-reminder.md
 docs/                   changelog and old setup notes
@@ -30,7 +30,7 @@ Never put secrets or internal-only docs inside `public/`.
 - **Frontend:** plain HTML + vanilla JS + inline CSS. No framework, no build step, no bundler.
 - **Backend:** Firebase Auth + Firestore (compat SDK v10.12.0 via gstatic CDN). Project `veloxa-pm`, **Spark (free) plan — no PITR, no scheduled backups.** Firestore deletes are unrecoverable.
 - **Hosting:** Cloudflare Pages (`public/`).
-- **Worker:** `https://veloxa-email-worker.snsgoldresources.workers.dev` — email via Resend (`POST {type: welcome|reset|mom}`), R2 file storage (`/files`, `/upload`, `/delete`, bucket `veloxa`), AI proxy (`/ai`, Gemini `gemini-3.1-flash-lite`, secret `GEMINI_API_KEY`).
+- **Worker:** `https://veloxa-email-worker.snsgoldresources.workers.dev` — email via Resend (`POST {type: welcome|reset|mom}`), R2 file storage (`/files`, `/upload`, `/delete`, bucket `veloxa`), AI proxy (`/ai`, Gemini `gemini-3.1-flash-lite`, secret `GEMINI_API_KEY`), AI agent (`/agent`, Gemini function calling, requires Firebase ID token). CORS allow-list must include every site origin (incl. `veloxa-manage.pages.dev`).
 - **Libraries (CDN):** SheetJS 0.18.5, jsPDF 2.5.1, html2canvas 1.4.1, Chart.js 4.4.1. budget-excel.html loads Pyodide 0.27.7 from jsdelivr.
 
 ## Conventions
@@ -97,6 +97,7 @@ Constants: `ADMIN_ROLES = ['admin','superadmin']`, `EXEC_ROLES = ['ceo','directo
 - **settings/company writes must merge** (`set(..., {merge:true})`) or fields like `otFilePassword` get wiped.
 - **budget-excel.html:** the Python engine (`<script type="text/python" id="engineSrc">`) raises errors such as `"Password salah atau fail rosak"`, and the JS checks `includes("Password salah")`. Change both together or neither.
 - **exec.html budget widget** reads `monthlyBudget[y][m].allocated/used`, but the data lives in `.categories` — monthly figures show 0.
+- **AI agent (My Buddy):** tools run in app.html (`agentRead` / `agentPropose` / `agentApply`). Writes are only applied after the user presses Confirm; no delete tool. If the Worker has no `/agent` yet, `sidekickSend` falls back to the old chat (`sidekickLegacy`).
 - **Gemini via Worker** can hit `400 FAILED_PRECONDITION` (geo-block on Cloudflare egress). Known open issue.
 - **Firestore rules:** live rules reportedly allow any signed-in user. `firestore.rules` is a stricter draft — don't assume it's published.
 

@@ -72,3 +72,10 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 ## 2026-12-31 (Telegram reminder)
 
 - New `scripts/telegram-reminder.mjs` and GitHub Actions workflow `telegram-reminder.yml`. Every morning it sends a Telegram message listing overdue tasks, tasks due today, and tasks due in the next 3 days (tasks and level-2 subtasks, grouped by project, with assignees). Setup: `docs/telegram-reminder.md`.
+
+## 2026-12-31 (AI agent)
+
+- **My Buddy is now an agent.** It can list and look up tasks in the open project, find people by name, and propose new tasks, subtasks and sub-subtasks, or changes (status, progress, dates, assignees, priority, title). Every write is shown on a Confirm / Cancel card first. There is no delete tool. Writes reuse the app's rules (Done = 100%, due ≥ start, roll-up to parents), log an amendment "(via AI agent)", and notify assignees.
+- Sidekick messages are now HTML-escaped (before this, the user's text and the AI reply were inserted as raw HTML).
+- `worker/worker.js` replaced with the live Worker code. It adds `POST /agent` (verifies the Firebase ID token, Gemini function calling) and allows `veloxa-manage.pages.dev` and its previews in CORS. Before this, email, R2 and AI calls from veloxa-manage were blocked by CORS.
+- Until the new Worker is deployed, My Buddy keeps working in the old chat-only mode.
