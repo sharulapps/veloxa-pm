@@ -165,8 +165,11 @@ async function sendTelegram(text) {
 }
 
 async function main() {
-  for (const k of ['FIREBASE_SERVICE_ACCOUNT', ...(DRY ? [] : ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'])]) {
-    if (!env[k]) throw new Error(`Missing secret ${k}`);
+  // Not set up yet: skip quietly (a warning in the run log) instead of failing every day
+  const missing = ['FIREBASE_SERVICE_ACCOUNT', ...(DRY ? [] : ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'])].filter(k => !env[k]);
+  if (missing.length) {
+    console.log(`::warning::Telegram reminder skipped: missing secret(s) ${missing.join(', ')}. See docs/telegram-reminder.md`);
+    return;
   }
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
   const list = firestoreClient(sa.project_id, await googleToken(sa));

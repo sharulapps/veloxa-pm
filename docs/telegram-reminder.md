@@ -44,6 +44,7 @@ GitHub → **Actions → Telegram task reminder → Run workflow**.
 - Then run it without dry_run: the message should arrive in Telegram.
 
 ## Notes
+- Until the secrets are added, each run is skipped with a warning in the log (the run stays green), so merging before setup is safe.
 - To change the time, edit the `cron` line in `.github/workflows/telegram-reminder.yml`. It is in UTC, so Malaysia time = UTC + 8.
 - On a public repo, GitHub turns scheduled workflows off after 60 days without any commit. It emails a warning first; re-enable the workflow on the Actions tab.
 - Workspace is `default`, the same as admin.html and exec.html.
