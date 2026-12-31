@@ -579,6 +579,7 @@ How to work:
 - If a name matches several people or nobody, ask the user which person they mean.
 - Propose at most 20 changes per request. For bigger jobs, ask the user to split it.
 - Only the current project is available. If the user asks about another project, tell them to open it first.
+- The app has tabs: Table, Kanban and Timeline all show tasks; Dashboard shows task stats, budget and OT; Minutes holds meeting minutes; Docs holds uploaded files. Each tool's description says which tab it covers. You can only read file names in Docs, not file contents.
 - Reply in the same language the user writes in (Malay, English or a mix). Keep answers short and practical. Plain text only, no markdown tables.`;
 }
 async function handleAgent(request, env, origin) {
@@ -593,7 +594,9 @@ async function handleAgent(request, env, origin) {
     }
     const raw = await request.text();
     if (raw.length > 200000) return jsonRes({ error: "Conversation too long. Start a new chat." }, 413, origin);
-    const { contents, context } = JSON.parse(raw);
+    const { contents, context, tools } = JSON.parse(raw);
+    // The app sends its own tool list (so new tools only need an app update). Fall back to the built-in list.
+    const decls = Array.isArray(tools) && tools.length && tools.length <= 30 && tools.every((t) => t && typeof t.name === "string" && /^[a-z_]{1,40}$/.test(t.name)) ? tools : AGENT_TOOLS;
     if (!Array.isArray(contents) || !contents.length) return jsonRes({ error: "Missing contents" }, 400, origin);
     const model = env.AGENT_MODEL || "gemini-3.1-flash-lite";
     const gemRes = await geminiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.GEMINI_API_KEY}`, {
@@ -602,7 +605,7 @@ async function handleAgent(request, env, origin) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: agentSystemPrompt(context || {}) }] },
         contents: contents.slice(-40),
-        tools: [{ functionDeclarations: AGENT_TOOLS }],
+        tools: [{ functionDeclarations: decls }],
         toolConfig: { functionCallingConfig: { mode: "AUTO" } },
         generationConfig: { temperature: 0.2, maxOutputTokens: 2048 }
       })

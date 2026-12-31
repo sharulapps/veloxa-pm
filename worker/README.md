@@ -24,7 +24,7 @@ Deployed at `https://veloxa-email-worker.snsgoldresources.workers.dev`. **Not** 
 
 ## How `/agent` works
 
-The Worker only talks to Gemini. It verifies the caller's Firebase ID token, sends the conversation and the tool list (`list_tasks`, `get_task`, `find_people`, `create_task`, `create_subtask`, `update_task`), and returns the model's turn as-is. app.html runs the tools in the browser with the user's own Firestore access. Create and update calls are only shown as a proposal, and nothing is written until the user presses **Confirm**. There is no delete tool.
+The Worker only talks to Gemini. It verifies the caller's Firebase ID token, sends the conversation and the tool list, and returns the model's turn as-is. The tool list comes from app.html (`AGENT_TOOL_DECLS`), so new tools need no Worker redeploy. The Worker keeps a built-in list as a fallback. app.html runs the tools in the browser with the user's own Firestore access. Create and update calls are only shown as a proposal, and nothing is written until the user presses **Confirm**. There is no delete tool.
 
 ## CORS
 

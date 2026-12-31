@@ -97,7 +97,7 @@ Constants: `ADMIN_ROLES = ['admin','superadmin']`, `EXEC_ROLES = ['ceo','directo
 - **settings/company writes must merge** (`set(..., {merge:true})`) or fields like `otFilePassword` get wiped.
 - **budget-excel.html:** the Python engine (`<script type="text/python" id="engineSrc">`) raises errors such as `"Password salah atau fail rosak"`, and the JS checks `includes("Password salah")`. Change both together or neither.
 - **exec.html budget widget** reads `monthlyBudget[y][m].allocated/used`, but the data lives in `.categories` — monthly figures show 0.
-- **AI agent (My Buddy):** tools run in app.html (`agentRead` / `agentPropose` / `agentApply`). Writes are only applied after the user presses Confirm; no delete tool. If the Worker has no `/agent` yet, `sidekickSend` falls back to the old chat (`sidekickLegacy`).
+- **AI agent (My Buddy):** tool list is `AGENT_TOOL_DECLS` in app.html (sent to the Worker each request). Tools run in app.html (`agentRead` for tasks/dashboard/meetings/docs, `agentPropose` / `agentApply` for writes). Writes are only applied after the user presses Confirm; no delete tool. If the Worker has no `/agent` yet, `sidekickSend` falls back to the old chat (`sidekickLegacy`).
 - **Gemini via Worker** can hit `400 FAILED_PRECONDITION` (geo-block on Cloudflare egress). Known open issue.
 - **Firestore rules:** live rules reportedly allow any signed-in user. `firestore.rules` is a stricter draft — don't assume it's published.
 
