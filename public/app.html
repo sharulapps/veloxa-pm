@@ -5361,13 +5361,22 @@ const sidekickHistory = [];
 let sidekickOpen = false;
 
 // ── Helper ─────────────────────────────────────────────────
+// Worker answers are JSON, but Cloudflare errors (e.g. 524 timeout) are plain text
+async function aiJson(res) {
+  const txt = await res.text();
+  try { return JSON.parse(txt); }
+  catch (_) {
+    const code = (txt.match(/error code:\s*(\d+)/i) || [])[1] || res.status;
+    return { error: String(code) === '524' ? 'The AI took too long to answer (timeout). Please try again.' : `AI service error (${code}). Please try again.` };
+  }
+}
 async function callAI(type, data) {
   const res = await fetch(AI_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type, data })
   });
-  const json = await res.json();
+  const json = await aiJson(res);
   if (!res.ok || json.error) throw new Error(json.error || 'AI error');
   return json;
 }
@@ -5584,7 +5593,7 @@ async function agentCall() {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
     body: JSON.stringify({ contents: agentContents, context: { today: agentToday(), project: CP?.name || '', userName: CUD?.name || CUD?.email || '', role: CUD?.role || '' } })
   });
-  const json = await res.json().catch(() => ({}));
+  const json = await aiJson(res);
   // Worker not updated yet: unknown POST paths fall through to the email handler
   if (res.status === 404 || json.error === 'Unknown email type') { const e = new Error('agent-unavailable'); e.unavailable = true; throw e; }
   if (!res.ok || json.error) throw new Error(json.error || ('HTTP ' + res.status));

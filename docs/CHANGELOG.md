@@ -79,3 +79,8 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 - Sidekick messages are now HTML-escaped (before this, the user's text and the AI reply were inserted as raw HTML).
 - `worker/worker.js` replaced with the live Worker code. It adds `POST /agent` (verifies the Firebase ID token, Gemini function calling) and allows `veloxa-manage.pages.dev` and its previews in CORS. Before this, email, R2 and AI calls from veloxa-manage were blocked by CORS.
 - Until the new Worker is deployed, My Buddy keeps working in the old chat-only mode.
+
+## 2026-12-31 (AI timeouts)
+
+- Worker: every Gemini call (`/ai`, `/agent`) has a 45 s timeout and one retry on timeout, 429 or 5xx, then returns a JSON error. Before this, a slow Gemini answer hit Cloudflare's ~100 s limit and the browser got a plain-text `error code: 524`.
+- app.html: `callAI` and the agent read Worker replies with `aiJson()`, so non-JSON errors show "The AI took too long to answer…" instead of "Unexpected token 'e'… is not valid JSON".
