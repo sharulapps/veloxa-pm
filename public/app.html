@@ -537,6 +537,7 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
 .docs-lbl-rows{display:flex;flex-direction:column;gap:14px}
 .docs-lbl-row{display:flex;flex-direction:column;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--border)}
 .docs-lbl-row:last-child{border-bottom:none;padding-bottom:0}
+.docs-lbl-error{margin-top:12px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:9px 12px;font-size:12px;line-height:1.4;user-select:text}
 .docs-lbl-file{font-size:12px;font-weight:600;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .docs-upload-progress{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .docs-progress-bar-wrap{flex:1;background:var(--border);border-radius:4px;height:6px;overflow:hidden}
@@ -5081,11 +5082,11 @@ function formatDocDate(ts) {
   return new Date(ts).toLocaleDateString('en-MY', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 
-// Labels (title / category / note) live in Firestore: projects/{pid}/docMeta/{encodeURIComponent(key)}
+// Labels (title / category / note) are stored by the Worker in R2 (_labels/{projectId}.json),
+// returned with GET /files as file.label and saved with POST /filemeta. (Firestore rules do not allow a new collection.)
 const DOC_CATS = ['Quotation','Purchase Order','Invoice','Delivery Order','Drawing','Photo','Report','Manual','Certificate','Contract','Other'];
 let docsFiles = [], docsMeta = {}, docsQuery = '', docsCat = 'all', docsSort = 'new', docsProjId = null;
-const docsMetaCol = pid => db.collection('workspaces').doc(wsId()).collection('projects').doc(pid).collection('docMeta');
-const docsMetaId = key => encodeURIComponent(key);
+const docsMetaId = key => key;
 function docsEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
 // Fallback for an old Worker that returns the storage key as the name
 function docsCleanName(n) { let s = String(n || ''); try { s = decodeURIComponent(s); } catch (_) {} return s.replace(/^\d{13}_/, ''); }
@@ -5098,14 +5099,11 @@ async function renderDocs(proj) {
   if (docsProjId !== proj.id) { docsQuery = ''; docsCat = 'all'; docsProjId = proj.id; }
   container.innerHTML = '<div class="docs-empty">⏳ Loading documents...</div>';
   try {
-    const [res, metaSnap] = await Promise.all([
-      fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(proj.id)}`),
-      docsMetaCol(proj.id).get().catch(e => { console.warn('[docs] labels not loaded', e); return null; })
-    ]);
+    const res = await fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(proj.id)}`);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
     docsFiles = (data.files || []).map(f => ({ ...f, name: docsCleanName(f.name) }));
-    docsMeta = {}; (metaSnap?.docs || []).forEach(d => { docsMeta[d.id] = d.data(); });
+    docsMeta = {}; docsFiles.forEach(f => { if (f.label) docsMeta[f.key] = f.label; });
     container.innerHTML = `
       <div class="docs-header">
         <div class="docs-title">📁 Project Documents — ${docsEsc(proj.name)}</div>
@@ -5214,6 +5212,7 @@ function docsLabel(idxs, afterUpload) {
     <div class="docs-cat-pick">${allCats.map(c => `<button type="button" class="docs-chip" onclick="docsPickCat(${docsEsc(JSON.stringify(c))})">${docsEsc(c)}</button>`).join('')}</div>
     ${files.length > 1 ? '<div style="font-size:11px;color:var(--text3);margin:-4px 0 10px">Tap a category above to set it for all files.</div>' : ''}
     <div class="docs-lbl-rows">${files.map(row).join('')}</div>
+    <div id="dl-error" class="docs-lbl-error" style="display:none"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
       <button class="btn btn-ghost" onclick="document.getElementById('docs-label-modal').remove()">${afterUpload ? 'Skip' : 'Cancel'}</button>
       <button class="btn btn-primary" id="dl-save">💾 Save</button>
@@ -5225,19 +5224,29 @@ function docsLabel(idxs, afterUpload) {
 function docsPickCat(c) { document.querySelectorAll('#docs-label-modal [id^="dl-cat-"]').forEach(el => { el.value = c; }); }
 
 async function docsSaveLabels(files) {
-  const btn = document.getElementById('dl-save'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Saving...'; }
-  const col = docsMetaCol(docsProjId), ts = firebase.firestore.FieldValue.serverTimestamp();
+  const btn = document.getElementById('dl-save'), errEl = document.getElementById('dl-error');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Saving...'; }
+  if (errEl) errEl.style.display = 'none';
   try {
-    await Promise.all(files.map((f, k) => {
+    const items = files.map((f, k) => {
       const v = id => (document.getElementById(`dl-${id}-${k}`)?.value || '').trim();
-      const d = { key: f.key, fileName: f.name, title: v('title').slice(0, 120), category: v('cat').slice(0, 40), note: v('note').slice(0, 500),
-        updatedBy: CU.uid, updatedByName: CUD?.name || CUD?.email || '', updatedAt: ts };
-      docsMeta[docsMetaId(f.key)] = { ...d, updatedAt: new Date() };
-      return col.doc(docsMetaId(f.key)).set(d, { merge: true });
-    }));
+      return { key: f.key, title: v('title').slice(0, 120), category: v('cat').slice(0, 40), note: v('note').slice(0, 500) };
+    });
+    const res = await fetch(`${WORKER_URL}/filemeta`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await CU.getIdToken() },
+      body: JSON.stringify({ items, byName: CUD?.name || CUD?.email || '' }) });
+    const data = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+    if (data.error === 'Unknown email type') throw new Error('The Worker is out of date. Paste the latest worker/worker.js into Cloudflare and deploy.');
+    if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
+    Object.entries(data.labels || {}).forEach(([k, l]) => { if (l) docsMeta[k] = l; else delete docsMeta[k]; });
     document.getElementById('docs-label-modal')?.remove();
     docsRenderList(); showToast(`🏷 Label saved${files.length > 1 ? ` (${files.length} files)` : ''}`);
-  } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '💾 Save'; } showToast('❌ Failed to save label: ' + e.message); }
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Save'; }
+    // Keep the error on screen (a toast disappears too fast to read)
+    if (errEl) { errEl.textContent = '❌ Could not save: ' + e.message; errEl.style.display = 'block'; }
+    else showToast('❌ Failed to save label: ' + e.message);
+  }
 }
 
 function docsOpenPicker() { document.getElementById('docs-file-input').click(); }
@@ -5335,8 +5344,7 @@ async function docsDelete(key) {
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    docsMetaCol(docsProjId).doc(docsMetaId(key)).delete().catch(() => {});
-    delete docsMeta[docsMetaId(key)];
+    delete docsMeta[key];   // the Worker drops the label with the file
     docsFiles = docsFiles.filter(f => f.key !== key);
     docsRenderList();
     showToast('🗑 File deleted');
@@ -5674,11 +5682,10 @@ async function agentRead(name, a) {
     return { total: list.length, meetings: list.slice(0, lim) };
   }
   if (name === 'list_docs') {
-    const [res, metaSnap] = await Promise.all([fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(CPid)}`), docsMetaCol(CPid).get().catch(() => null)]);
+    const res = await fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(CPid)}`);
     const data = await aiJson(res);
     if (data.error) throw new Error(data.error);
-    const meta = {}; (metaSnap?.docs || []).forEach(d => { meta[d.id] = d.data(); });
-    let files = (data.files || []).map(f => { const m = meta[docsMetaId(f.key)] || {};
+    let files = (data.files || []).map(f => { const m = f.label || {};
       return { name: docsCleanName(f.name), title: m.title || '', category: m.category || '', note: m.note || '', size_kb: Math.round((f.size || 0) / 1024), uploaded: agentTsISO(f.uploaded), uploaded_by: docsUploader(f.uploadedBy) }; })
       .sort((x, y) => String(y.uploaded || '').localeCompare(String(x.uploaded || '')));
     if (a.category) { const c = String(a.category).toLowerCase(); files = files.filter(f => f.category.toLowerCase() === c); }
