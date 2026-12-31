@@ -10,4 +10,4 @@ Internal project management PWA for MNSB. Live at https://veloxa-pm.pages.dev
 | `firestore.rules` | Draft Firestore rules (not published). |
 | `CLAUDE.md` | Developer notes: stack, conventions, Firestore layout, gotchas. |
 
-**Cloudflare Pages:** build command none, build output directory `public`. Every push to `main` deploys.
+**Cloudflare Pages:** project `veloxa-manage`. `wrangler.toml` sets the build output directory to `public` (it overrides the dashboard setting). No build command. Every push to `main` deploys.
