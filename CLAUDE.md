@@ -109,4 +109,4 @@ No automated tests. To check changes:
 
 ## Deploy
 
-Cloudflare Pages → project `veloxa-pm` → connected to this repo. Build command: none. Build output directory: `public`. Every push to `main` deploys.
+Cloudflare Pages → project `veloxa-manage` (Git-connected to this repo; `veloxa-pm.pages.dev` is an older manually uploaded project). `wrangler.toml` sets `pages_build_output_dir = "public"`, which overrides the dashboard build settings. Build command: none. Every push to `main` deploys.
