@@ -4467,7 +4467,7 @@ async function deleteProj(pid) {
  <button id="sidekick-close" onclick="sidekickToggle()">✕</button>
  </div>
  <div id="sidekick-messages">
- <div class="sk-msg-ai">Hi! I'm My Buddy. Ask me about tasks, the dashboard (budget, OT), meeting minutes or docs in the open project, or tell me to create or update tasks (you confirm every change). 😊</div>
+ <div class="sk-msg-ai">Hi! I'm My Buddy. Ask me about tasks, the dashboard (budget, OT), meeting minutes or docs in the open project, or tell me to create projects or create and update tasks (you confirm every change). 😊</div>
  </div>
  <div id="sidekick-input-row">
  <input id="sidekick-input" placeholder="e.g. What is overdue? / Move X due date to Friday" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sidekickSend()}">
@@ -5416,6 +5416,10 @@ const AGENT_TOOL_DECLS = [
     search: { type: 'string', description: 'Text to find in the meeting title' }, limit: { type: 'integer', description: 'Default 15' } } } },
   { name: 'get_meeting', description: 'Minutes tab: one meeting with attendees, discussion items and action items (PIC, due, done).', parameters: { type: 'object', properties: { meeting_id: { type: 'string' } }, required: ['meeting_id'] } },
   { name: 'list_docs', description: 'Docs tab: names, sizes, dates and uploaders of files in the current project. File contents cannot be read.', parameters: { type: 'object', properties: {} } },
+  { name: 'create_project', description: 'Propose a new project (same as the + New Project button). The user becomes its admin. Not saved until the user confirms. Tasks can only be added to the project that is open, so after it is created tell the user to open the new project from the sidebar before adding tasks to it.', parameters: { type: 'object', properties: {
+    name: { type: 'string' }, color: { type: 'string', enum: ['blue','green','red','orange','purple','pink','teal','grey'], description: 'Default blue' },
+    member_names: { type: 'array', items: { type: 'string' }, description: 'Other people to add as project members' },
+    budget_allocated: { type: 'number', description: 'Total budget in RM (optional)' } }, required: ['name'] } },
   { name: 'create_task', description: 'Propose a new main task in the current project. Not saved until the user confirms.', parameters: { type: 'object', properties: {
     title: { type: 'string' }, start_date: AG_T.DATE, due_date: AG_T.DATE, assignee_names: AG_T.NAMES, priority: AG_T.PRIORITY, status: AG_T.STATUS, description: { type: 'string' } }, required: ['title'] } },
   { name: 'create_subtask', description: 'Propose a new subtask under a main task (or a sub-subtask under a subtask when parent_subtask_id is given). Not saved until the user confirms.', parameters: { type: 'object', properties: {
@@ -5424,6 +5428,7 @@ const AGENT_TOOL_DECLS = [
     task_id: { type: 'string' }, subtask_id: { type: 'string' }, subsubtask_id: { type: 'string' },
     title: { type: 'string' }, status: AG_T.STATUS, progress: { type: 'integer', description: '0-100' }, start_date: AG_T.DATE, due_date: AG_T.DATE, assignee_names: AG_T.NAMES, priority: AG_T.PRIORITY }, required: ['task_id'] } },
 ];
+const AG_COLORS = { blue: '#1a56db', green: '#059669', red: '#dc2626', orange: '#d97706', purple: '#7c3aed', pink: '#db2777', teal: '#0d9488', grey: '#6b7280' };
 const AGENT_READ_TOOLS = ['list_tasks', 'get_task', 'find_people', 'get_dashboard', 'list_meetings', 'get_meeting', 'list_docs'];
 function agentTsISO(v) { const d = v?.toDate ? v.toDate() : (v ? new Date(v) : null); return d && !isNaN(d) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(d) : null; }
 let agentContents = [];     // Gemini conversation; model turns are kept verbatim (thought signatures)
@@ -5565,6 +5570,20 @@ async function agentPropose(name, a) {
   const who = Array.isArray(a.assignee_names) ? agentResolve(a.assignee_names) : null;
   const dates = (st, du) => st || du ? `📅 ${st ? fmtD(st) : '—'} → ${du ? fmtD(du) : '—'}` : '';
 
+  if (name === 'create_project') {
+    const pname = String(a.name || '').trim().slice(0, 100); if (!pname) throw new Error('name is required');
+    if (projects.some(p => (p.name || '').trim().toLowerCase() === pname.toLowerCase())) throw new Error(`A project named "${pname}" already exists`);
+    if (agentPending.some(c => c.kind === 'create_project')) throw new Error('Only one new project per request');
+    const color = AG_COLORS[a.color] || AG_COLORS.blue;
+    const mem = Array.isArray(a.member_names) && a.member_names.length ? agentResolve(a.member_names) : { uids: [], names: [] };
+    const budget = a.budget_allocated != null ? +a.budget_allocated : 0;
+    if (!(budget >= 0) || budget > 1e9) throw new Error('budget_allocated must be a positive number');
+    const others = mem.uids.filter(u => u !== CU.uid);
+    return { kind: 'create_project', label: `📁 New project: <b>${skEsc(pname)}</b> <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color}"></span>`,
+      info: ['👤 You (admin)' + (others.length ? ', ' + agentNames(others).join(', ') : ''), budget ? `💰 Budget RM ${budget.toLocaleString('en-MY')}` : ''].filter(Boolean),
+      data: { name: pname, color, others, budget } };
+  }
+
   if (name === 'create_task' || name === 'create_subtask') {
     const title = String(a.title || '').trim().slice(0, 200); if (!title) throw new Error('title is required');
     const st = agentDate(a.start_date, 'start_date'), du = agentDate(a.due_date, 'due_date');
@@ -5637,6 +5656,17 @@ async function agentPropose(name, a) {
 async function agentApply(c) {
   const ts = firebase.firestore.FieldValue.serverTimestamp();
   const byName = (CUD?.name || CUD?.email || '') + ' (via AI agent)';
+  if (c.kind === 'create_project') {
+    const d = c.data, members = { [CU.uid]: 'admin' };
+    d.others.forEach(u => { members[u] = 'member'; });
+    const ref = await db.collection('workspaces').doc(wsId()).collection('projects').add({ name: d.name, color: d.color, members,
+      budgetAllocated: d.budget, budgetUsed: 0, createdBy: CU.uid, createdVia: 'ai-agent', createdAt: ts });
+    d.others.forEach(u => sendNotif(u, 'task_assigned', `📁 You were added to the project "${d.name.substring(0, 40)}"`, null));
+    // Refresh the sidebar without switching away from the open project (that would reset the chat)
+    projects.push({ id: ref.id, name: d.name, color: d.color, members, budgetAllocated: d.budget, budgetUsed: 0, createdBy: CU.uid });
+    renderSidebarProj();
+    return;
+  }
   if (c.kind === 'create_task') {
     const d = c.data;
     const ref = await taskCol().add({ ...d, subtaskCount: 0, completedAt: d.status === 'done' ? ts : null,

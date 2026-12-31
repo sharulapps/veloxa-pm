@@ -89,3 +89,7 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 
 - My Buddy can now read the Dashboard (task stats, budget allocated vs used per category, OT planned vs actual per person and remarks, for any month), Minutes (list meetings, one meeting with items and action items) and Docs (file names, sizes, dates, uploaders; not file contents). Table, Kanban and Timeline were already covered by the task tools.
 - The tool list now lives in app.html (`AGENT_TOOL_DECLS`) and is sent with each request, so adding tools later needs no Worker redeploy. This change needs one more Worker redeploy.
+
+## 2026-12-31 (AI agent: create project)
+
+- My Buddy can create a project (`create_project`: name, colour, members, budget), shown on the Confirm card like task changes. The user becomes project admin, named members are added as `member` and notified, and the project appears in the sidebar without leaving the open project. Duplicate names and ambiguous member names are rejected. No Worker redeploy needed.
