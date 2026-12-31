@@ -16,7 +16,7 @@ public/                 ← the website. Cloudflare Pages output dir. Everything
   veloxa-budget-excel.js  bridge: opens budget-excel.html in a modal, receives postMessage, writes to Firestore
   firebase-config.js    FIREBASE_CONFIG, RESEND_CONFIG.workerUrl, APP_CONFIG fallback
   setup-tool.html       legacy first-time setup generator (Malay UI, old rules) — not used day to day
-  manifest.json, sw.js, icon-*.png   PWA assets (NOT wired up — no page links the manifest or registers sw.js)
+  manifest.json, sw.js, icon-*.png   PWA: index/app/admin/exec link the manifest and register /sw.js (network-first pages, offline fallback)
 worker/                 Cloudflare Worker source (OUTDATED copy — see worker/README.md). Not deployed by Pages.
 firestore.rules         DRAFT rules (not what's live). Not deployed by Pages.
 docs/                   changelog and old setup notes

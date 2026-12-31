@@ -1,145 +1,110 @@
 // ============================================================
 // VELOXA Service Worker
+// Pages: network first (always the latest deploy), cache only as an offline fallback.
+// CDN libraries and icons: cache first (they are versioned / rarely change).
+// Firebase, Worker and other API calls are never touched.
+// Bump VERSION to drop old caches.
 // ============================================================
 
-const CACHE_NAME = 'veloxa-v1';
-const STATIC_CACHE = 'veloxa-static-v1';
+const VERSION = 'v2';
+const PAGE_CACHE = 'veloxa-pages-' + VERSION;
+const ASSET_CACHE = 'veloxa-assets-' + VERSION;
 
-// Files to cache for offline shell
-const SHELL_FILES = [
-  '/',
-  '/app.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-];
+const PRECACHE = ['/manifest.json', '/icon-192.png', '/icon-512.png', '/icon-180.png'];
 
-// External CDN resources to cache
-const CDN_CACHE = [
-  'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
-];
+const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net'];
 
-// ── Install ────────────────────────────────────────────────
 self.addEventListener('install', event => {
-  console.log('[SW] Installing...');
   event.waitUntil(
-    caches.open(STATIC_CACHE).then(cache => {
-      console.log('[SW] Caching shell files');
-      return cache.addAll(SHELL_FILES).catch(err => {
-        console.log('[SW] Shell cache error (non-fatal):', err);
-      });
-    }).then(() => self.skipWaiting())
+    caches.open(ASSET_CACHE)
+      .then(cache => cache.addAll(PRECACHE))
+      .catch(err => console.warn('[SW] precache failed (non-fatal):', err))
+      .then(() => self.skipWaiting())
   );
 });
 
-// ── Activate ───────────────────────────────────────────────
 self.addEventListener('activate', event => {
-  console.log('[SW] Activating...');
   event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys.filter(key => key !== CACHE_NAME && key !== STATIC_CACHE)
-            .map(key => {
-              console.log('[SW] Deleting old cache:', key);
-              return caches.delete(key);
-            })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== PAGE_CACHE && k !== ASSET_CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
-// ── Fetch ──────────────────────────────────────────────────
+// Cloudflare Pages redirects /app.html -> /app. A redirected response must not be
+// stored or replayed for a navigation, so copy it into a plain response first.
+function cleanCopy(response) {
+  if (!response.redirected) return Promise.resolve(response.clone());
+  return response.clone().blob().then(body => new Response(body, {
+    status: response.status, statusText: response.statusText, headers: response.headers
+  }));
+}
+
+function offlinePage() {
+  return new Response(
+    '<!DOCTYPE html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>VELOXA — Offline</title><body style="font-family:sans-serif;background:#0d1526;color:#fff;' +
+    'display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center">' +
+    '<div><h2>You are offline</h2><p>VELOXA needs an internet connection. Reconnect and reload.</p></div>',
+    { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
+}
+
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
 
-  // Skip non-GET, Firebase, Cloudflare Worker requests
-  if (event.request.method !== 'GET') return;
-  if (url.hostname.includes('firebaseapp.com')) return;
-  if (url.hostname.includes('googleapis.com')) return;
-  if (url.hostname.includes('workers.dev')) return;
-  if (url.hostname.includes('r2.dev')) return;
-  if (url.hostname.includes('gstatic.com')) return;
-
-  // CDN resources — cache first
-  if (CDN_CACHE.some(u => event.request.url.includes(u.split('/').pop()))) {
+  // Page navigations (same origin): network first, cached copy if offline
+  if (req.mode === 'navigate' && url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then(cached => {
-        if (cached) return cached;
-        return fetch(event.request).then(response => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        });
-      })
-    );
-    return;
-  }
-
-  // App shell — network first, fallback to cache
-  if (url.pathname === '/' || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(STATIC_CACHE).then(cache => cache.put(event.request, clone));
-          }
-          return response;
+      fetch(req)
+        .then(res => {
+          if (res.ok) cleanCopy(res).then(copy => caches.open(PAGE_CACHE).then(c => c.put(url.pathname.replace(/\.html$/, ''), copy)));
+          return res;
         })
-        .catch(() => {
-          return caches.match(event.request).then(cached => {
-            if (cached) return cached;
-            return caches.match('/app.html');
-          });
-        })
+        .catch(() => caches.match(url.pathname.replace(/\.html$/, ''), { cacheName: PAGE_CACHE })
+          .then(cached => cached || offlinePage()))
     );
     return;
   }
 
-  // Static assets (icons, manifest) — cache first
-  if (url.pathname.match(/\.(png|jpg|jpeg|svg|ico|json|woff2?)$/)) {
+  // CDN libraries (versioned URLs): cache first
+  if (CDN_HOSTS.includes(url.hostname)) {
     event.respondWith(
-      caches.match(event.request).then(cached => {
-        if (cached) return cached;
-        return fetch(event.request).then(response => {
-          if (response.ok) {
-            const clone = response.clone();
-            caches.open(STATIC_CACHE).then(cache => cache.put(event.request, clone));
-          }
-          return response;
-        });
-      })
+      caches.match(req).then(cached => cached || fetch(req).then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(ASSET_CACHE).then(c => c.put(req, copy)); }
+        return res;
+      }))
     );
     return;
   }
 
-  // Default — network only
-  event.respondWith(fetch(event.request).catch(() => new Response('Offline', { status: 503 })));
+  // Same-origin icons: cache first
+  if (url.origin === self.location.origin && /\.(png|ico|svg)$/.test(url.pathname)) {
+    event.respondWith(
+      caches.match(req).then(cached => cached || fetch(req).then(res => {
+        if (res.ok) { const copy = res.clone(); caches.open(ASSET_CACHE).then(c => c.put(req, copy)); }
+        return res;
+      }))
+    );
+  }
+  // Everything else (JS/JSON on this site, Firebase, Worker, R2, Gemini): browser default
 });
 
-// ── Push Notifications (optional) ─────────────────────────
+// ── Push notifications (not used yet) ─────────────────────
 self.addEventListener('push', event => {
   if (!event.data) return;
   const data = event.data.json();
-  const options = {
+  event.waitUntil(self.registration.showNotification(data.title || 'VELOXA', {
     body: data.body || 'VELOXA notification',
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    vibrate: [100, 50, 100],
     data: { url: data.url || '/' }
-  };
-  event.waitUntil(
-    self.registration.showNotification(data.title || 'VELOXA', options)
-  );
+  }));
 });
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  event.waitUntil(
-    clients.openWindow(event.notification.data?.url || '/')
-  );
+  event.waitUntil(clients.openWindow(event.notification.data?.url || '/'));
 });
