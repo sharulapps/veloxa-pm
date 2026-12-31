@@ -93,3 +93,8 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 ## 2026-12-31 (AI agent: create project)
 
 - My Buddy can create a project (`create_project`: name, colour, members, budget), shown on the Confirm card like task changes. The user becomes project admin, named members are added as `member` and notified, and the project appears in the sidebar without leaving the open project. Duplicate names and ambiguous member names are rejected. No Worker redeploy needed.
+
+## 2026-12-31 (deletion notifications)
+
+- Every deletion of a task, subtask, sub-subtask or meeting minutes is now logged to the project's `activity` and notified, whoever deletes it. Before, only deletions by a manager, admin or project owner were logged and engineers/technicians left no trace.
+- Deletion notifications (including project deletion) now go to all members, the project creator and the person who deleted it (as their own record). Before, the deleter got nothing.
