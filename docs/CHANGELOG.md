@@ -84,3 +84,8 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 
 - Worker: every Gemini call (`/ai`, `/agent`) has a 45 s timeout and one retry on timeout, 429 or 5xx, then returns a JSON error. Before this, a slow Gemini answer hit Cloudflare's ~100 s limit and the browser got a plain-text `error code: 524`.
 - app.html: `callAI` and the agent read Worker replies with `aiJson()`, so non-JSON errors show "The AI took too long to answer…" instead of "Unexpected token 'e'… is not valid JSON".
+
+## 2026-12-31 (AI agent: all tabs)
+
+- My Buddy can now read the Dashboard (task stats, budget allocated vs used per category, OT planned vs actual per person and remarks, for any month), Minutes (list meetings, one meeting with items and action items) and Docs (file names, sizes, dates, uploaders; not file contents). Table, Kanban and Timeline were already covered by the task tools.
+- The tool list now lives in app.html (`AGENT_TOOL_DECLS`) and is sent with each request, so adding tools later needs no Worker redeploy. This change needs one more Worker redeploy.

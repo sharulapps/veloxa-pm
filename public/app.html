@@ -4467,7 +4467,7 @@ async function deleteProj(pid) {
  <button id="sidekick-close" onclick="sidekickToggle()">✕</button>
  </div>
  <div id="sidekick-messages">
- <div class="sk-msg-ai">Hi! I'm My Buddy. Ask me about the open project, or tell me to create or update tasks (you confirm every change). 😊</div>
+ <div class="sk-msg-ai">Hi! I'm My Buddy. Ask me about tasks, the dashboard (budget, OT), meeting minutes or docs in the open project, or tell me to create or update tasks (you confirm every change). 😊</div>
  </div>
  <div id="sidekick-input-row">
  <input id="sidekick-input" placeholder="e.g. What is overdue? / Move X due date to Friday" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sidekickSend()}">
@@ -5397,6 +5397,35 @@ const AGENT_MAX_ROUNDS = 8, AGENT_MAX_CHANGES = 20;
 const AG_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const AG_STATUS = ['todo','progress','review','stuck','done'], AG_PRIO = ['Low','Medium','High','Critical'];
 const AG_STATUS_LBL = {todo:'Not Started',progress:'In Progress',review:'In Review',stuck:'Stuck',done:'Done'};
+// Tool list sent to the Worker with every request (the Worker passes it to Gemini).
+// Adding a tool only needs a change here + agentRead/agentPropose, no Worker redeploy.
+const AG_T = { DATE: { type: 'string', description: 'Date as YYYY-MM-DD' },
+  STATUS: { type: 'string', enum: ['todo','progress','review','stuck','done'], description: 'todo = Not Started, progress = In Progress, review = In Review, stuck = Stuck, done = Done' },
+  PRIORITY: { type: 'string', enum: ['Low','Medium','High','Critical'] },
+  NAMES: { type: 'array', items: { type: 'string' }, description: "People's names as the user wrote them. Replaces the current assignees." } };
+const AGENT_TOOL_DECLS = [
+  { name: 'list_tasks', description: 'Tasks of the current project (what the Table, Kanban and Timeline tabs show). Use filters to keep results small.', parameters: { type: 'object', properties: {
+    status: AG_T.STATUS, overdue_only: { type: 'boolean' }, due_within_days: { type: 'integer', description: 'Only tasks due from today up to this many days ahead' },
+    assignee_name: { type: 'string' }, search: { type: 'string', description: 'Text to find in the title' },
+    include_subtasks: { type: 'boolean', description: 'Also return level-2 subtasks of each task (slower)' } } } },
+  { name: 'get_task', description: 'One task with its subtasks and sub-subtasks.', parameters: { type: 'object', properties: { task_id: { type: 'string' } }, required: ['task_id'] } },
+  { name: 'find_people', description: 'Find VELOXA users by name, to check who a name refers to before assigning.', parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  { name: 'get_dashboard', description: 'Dashboard tab: task statistics, plus the budget (allocated vs used per category) and overtime (planned vs actual hours, per person) for one month.', parameters: { type: 'object', properties: {
+    year: { type: 'integer', description: 'Default: current year' }, month: { type: 'integer', description: '1-12. Default: current month' } } } },
+  { name: 'list_meetings', description: 'Minutes tab: meetings of the current project, newest first, with open action counts.', parameters: { type: 'object', properties: {
+    search: { type: 'string', description: 'Text to find in the meeting title' }, limit: { type: 'integer', description: 'Default 15' } } } },
+  { name: 'get_meeting', description: 'Minutes tab: one meeting with attendees, discussion items and action items (PIC, due, done).', parameters: { type: 'object', properties: { meeting_id: { type: 'string' } }, required: ['meeting_id'] } },
+  { name: 'list_docs', description: 'Docs tab: names, sizes, dates and uploaders of files in the current project. File contents cannot be read.', parameters: { type: 'object', properties: {} } },
+  { name: 'create_task', description: 'Propose a new main task in the current project. Not saved until the user confirms.', parameters: { type: 'object', properties: {
+    title: { type: 'string' }, start_date: AG_T.DATE, due_date: AG_T.DATE, assignee_names: AG_T.NAMES, priority: AG_T.PRIORITY, status: AG_T.STATUS, description: { type: 'string' } }, required: ['title'] } },
+  { name: 'create_subtask', description: 'Propose a new subtask under a main task (or a sub-subtask under a subtask when parent_subtask_id is given). Not saved until the user confirms.', parameters: { type: 'object', properties: {
+    task_id: { type: 'string' }, parent_subtask_id: { type: 'string' }, title: { type: 'string' }, start_date: AG_T.DATE, due_date: AG_T.DATE, assignee_names: AG_T.NAMES, priority: AG_T.PRIORITY }, required: ['task_id', 'title'] } },
+  { name: 'update_task', description: 'Propose changes to a task, subtask (give subtask_id) or sub-subtask (give subtask_id and subsubtask_id). Only include fields that change. Not saved until the user confirms.', parameters: { type: 'object', properties: {
+    task_id: { type: 'string' }, subtask_id: { type: 'string' }, subsubtask_id: { type: 'string' },
+    title: { type: 'string' }, status: AG_T.STATUS, progress: { type: 'integer', description: '0-100' }, start_date: AG_T.DATE, due_date: AG_T.DATE, assignee_names: AG_T.NAMES, priority: AG_T.PRIORITY }, required: ['task_id'] } },
+];
+const AGENT_READ_TOOLS = ['list_tasks', 'get_task', 'find_people', 'get_dashboard', 'list_meetings', 'get_meeting', 'list_docs'];
+function agentTsISO(v) { const d = v?.toDate ? v.toDate() : (v ? new Date(v) : null); return d && !isNaN(d) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(d) : null; }
 let agentContents = [];     // Gemini conversation; model turns are kept verbatim (thought signatures)
 let agentPending = [];      // proposed writes waiting for Confirm
 let agentProjectId = null;  // conversation resets when another project is opened
@@ -5469,6 +5498,60 @@ async function agentRead(name, a) {
     return o;
   }
   if (name === 'find_people') return { matches: agentPeople(a.name).slice(0, 10) };
+  if (name === 'get_dashboard') {
+    const [ty, tm] = today.split('-').map(Number);
+    const year = Number.isInteger(+a.year) && +a.year > 2000 ? +a.year : ty;
+    const month = Number.isInteger(+a.month) && +a.month >= 1 && +a.month <= 12 ? +a.month : tm;
+    const by = s => tasks.filter(t => (t.status || 'todo') === s).length;
+    const open = tasks.filter(t => t.status !== 'done');
+    const stats = { total: tasks.length, not_started: by('todo'), in_progress: by('progress'), in_review: by('review'), stuck: by('stuck'), done: by('done'),
+      overdue: open.filter(t => t.dueDate && t.dueDate < today).length,
+      due_next_7_days: open.filter(t => t.dueDate && t.dueDate >= today && t.dueDate <= agentAddDays(today, 7)).length,
+      average_progress: tasks.length ? Math.round(tasks.reduce((s, t) => s + effProgress(t), 0) / tasks.length) : 0 };
+    const pd = (await db.collection('workspaces').doc(wsId()).collection('projects').doc(CPid).get()).data() || {};
+    const mb = pd.monthlyBudget?.[year]?.[month - 1] || {};
+    const cats = Object.entries(mb.categories || {}).map(([k, v]) => ({ category: k, allocated: +v?.allocated || 0, used: +v?.used || 0 }));
+    const alloc = cats.reduce((s, c) => s + c.allocated, 0), used = cats.reduce((s, c) => s + c.used, 0);
+    const ot = mb.otHrs || null;
+    return { project: CP?.name || '', month: `${year}-${String(month).padStart(2, '0')}`, tasks: stats,
+      budget: cats.length ? { currency: 'RM', total_allocated: alloc, total_used: used, used_percent: alloc ? Math.round(used / alloc * 100) : null, categories: cats } : 'No budget data for this month',
+      overtime: ot ? { planned_hours: +ot.planned || 0, actual_hours: +ot.actual || 0,
+        people: (ot.individuals || []).map(p => ({ name: p.name, planned: +p.planned || 0, actual: +p.actual || 0 })).slice(0, 50),
+        remarks: Object.entries(mb.otRemarks || {}).map(([k, v]) => ({ name: k, remark: v?.text || '' })).slice(0, 30) } : 'No OT data for this month' };
+  }
+  if (name === 'list_meetings' || name === 'get_meeting') {
+    const nm = uid => gU(uid)?.name || uid || '';
+    const meet = (id, m, full) => {
+      const acts = m.actions || [];
+      const o = { id, title: m.title || '', date: agentTsISO(m.date), venue: m.venue || '', chair: nm(m.chair),
+        attendees: (m.attendees || []).length + (m.externalAttendees || []).length, items: (m.items || []).length,
+        open_actions: acts.filter(x => !x.done).length, total_actions: acts.length };
+      if (full) {
+        o.attendees = [...(m.attendees || []).map(x => x.name || nm(x.userId)), ...(m.externalAttendees || []).map(x => x.company ? `${x.name} (${x.company})` : x.name)];
+        o.items = (m.items || []).map(x => ({ no: x.no, item: x.item || '', action: x.action || '', pic: nm(x.pic), date: x.date || null }));
+        o.actions = acts.map(x => ({ text: x.text || '', pic: nm(x.userId), due: x.due || '', done: !!x.done }));
+      }
+      return o;
+    };
+    if (name === 'get_meeting') {
+      const d = await meetCol().doc(String(a.meeting_id || '')).get();
+      if (!d.exists) throw new Error(`No meeting with id "${a.meeting_id}". Use list_meetings.`);
+      return meet(d.id, d.data(), true);
+    }
+    const snap = await meetCol().get();
+    let list = snap.docs.map(d => meet(d.id, d.data(), false)).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')));
+    if (a.search) { const q = a.search.toLowerCase(); list = list.filter(m => m.title.toLowerCase().includes(q)); }
+    const lim = Math.min(50, Math.max(1, +a.limit || 15));
+    return { total: list.length, meetings: list.slice(0, lim) };
+  }
+  if (name === 'list_docs') {
+    const res = await fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(CPid)}`);
+    const data = await aiJson(res);
+    if (data.error) throw new Error(data.error);
+    const files = (data.files || []).map(f => ({ name: f.name, size_kb: Math.round((f.size || 0) / 1024), uploaded: agentTsISO(f.uploaded), uploaded_by: gU(f.uploadedBy)?.name || '' }))
+      .sort((x, y) => String(y.uploaded || '').localeCompare(String(x.uploaded || '')));
+    return { total: files.length, files: files.slice(0, 100) };
+  }
   throw new Error('Unknown tool ' + name);
 }
 
@@ -5591,7 +5674,7 @@ async function agentCall() {
   const token = await CU.getIdToken();
   const res = await fetch(AGENT_URL, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-    body: JSON.stringify({ contents: agentContents, context: { today: agentToday(), project: CP?.name || '', userName: CUD?.name || CUD?.email || '', role: CUD?.role || '' } })
+    body: JSON.stringify({ contents: agentContents, tools: AGENT_TOOL_DECLS, context: { today: agentToday(), project: CP?.name || '', userName: CUD?.name || CUD?.email || '', role: CUD?.role || '' } })
   });
   const json = await aiJson(res);
   // Worker not updated yet: unknown POST paths fall through to the email handler
@@ -5621,7 +5704,7 @@ async function agentLoop() {
       const { name, args } = p.functionCall; const a = args || {};
       let response;
       try {
-        if (['list_tasks', 'get_task', 'find_people'].includes(name)) response = await agentRead(name, a);
+        if (AGENT_READ_TOOLS.includes(name)) response = await agentRead(name, a);
         else { const ch = await agentPropose(name, a); agentPending.push(ch); response = { status: 'proposed', waiting_for_user_confirm: true, pending_changes: agentPending.length }; }
       } catch (e) { response = { error: e.message }; }
       responses.push({ functionResponse: { name, response } });
