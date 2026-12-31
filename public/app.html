@@ -1824,12 +1824,17 @@ function deleterInfo() {
   return { uid, role, isMgr, isOwner, privileged: isMgr || isOwner };
 }
 
-// Log + notify project members when an owner or manager deletes a task / subtask / sub-subtask
+// Everyone who should hear about a deletion in a project: all members, the creator and the deleter (as their own record)
+function deletionRecipients(proj) {
+  return [...new Set([...Object.keys(proj?.members || {}), proj?.createdBy, CU?.uid].filter(Boolean))];
+}
+
+// Log + notify project members whenever anyone deletes a task / subtask / sub-subtask / meeting minutes
 async function logItemDeletion(level, title, ids) {
   const r = deleterInfo();
-  if (!r.privileged || !CPid || !CP) return;
+  if (!CPid || !CP) return;
   const who = CUD?.name || CUD?.email || 'Someone';
-  const label = { task: 'Task', sub: 'Subtask', subsub: 'Sub-subtask' }[level] || 'Item';
+  const label = { task: 'Task', sub: 'Subtask', subsub: 'Sub-subtask', meeting: 'Meeting minutes' }[level] || 'Item';
   try {
     await db.collection('workspaces').doc(wsId()).collection('projects').doc(CPid).collection('activity').add({
       action: level + '_deleted', level, title: title || '', ids,
@@ -1840,7 +1845,7 @@ async function logItemDeletion(level, title, ids) {
     });
   } catch (e) { console.error('[activity] log failed', e); }
   const msg = `🗑 ${label} "${(title || '').substring(0, 40)}" deleted by ${who} (project "${CP.name || ''}")`;
-  Object.keys(CP.members || {}).filter(m => m !== r.uid).forEach(m => sendNotif(m, 'item_deleted', msg, null));
+  deletionRecipients(CP).forEach(m => sendNotif(m, 'item_deleted', msg, null));
 }
 
 async function deleteTask() {
@@ -2463,7 +2468,10 @@ async function toggleMomAct(mid,aid){
 
 async function deleteMom(id){
   if(!confirm('Delete these meeting minutes?')) return;
-  await meetCol().doc(id).delete(); showToast('🗑 MOM deleted'); renderMomView();
+  const title = (await meetCol().doc(id).get().catch(() => null))?.data()?.title || '';
+  await meetCol().doc(id).delete();
+  await logItemDeletion('meeting', title, { meetingId: id });
+  showToast('🗑 MOM deleted'); renderMomView();
 }
 
 // ── MOM TABLE FORMAT ─────────────────────
@@ -4415,9 +4423,9 @@ async function deleteProj(pid) {
     return;
   }
 
-  // 6. Notify members still in the project (except the deleter)
+  // 6. Notify members, the creator and the deleter
   const msg = `🗑 Project "${proj.name}" was deleted by ${who}`;
-  Object.keys(proj.members || {}).filter(m => m !== uid).forEach(m => sendNotif(m, 'project_deleted', msg, null));
+  deletionRecipients(proj).forEach(m => sendNotif(m, 'project_deleted', msg, null));
 
   // 7. Clean local state
   if (CPid === pid) {
