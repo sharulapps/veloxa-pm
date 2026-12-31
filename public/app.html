@@ -4467,10 +4467,10 @@ async function deleteProj(pid) {
  <button id="sidekick-close" onclick="sidekickToggle()">✕</button>
  </div>
  <div id="sidekick-messages">
- <div class="sk-msg-ai">Hi! I'm My Buddy VELOXA. Ask me anything about your project! 😊</div>
+ <div class="sk-msg-ai">Hi! I'm My Buddy. Ask me about the open project, or tell me to create or update tasks (you confirm every change). 😊</div>
  </div>
  <div id="sidekick-input-row">
- <input id="sidekick-input" placeholder="Ask something..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sidekickSend()}">
+ <input id="sidekick-input" placeholder="e.g. What is overdue? / Move X due date to Friday" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sidekickSend()}">
  <button id="sidekick-send" onclick="sidekickSend()">➤</button>
  </div>
 </div>
@@ -5379,43 +5379,313 @@ function sidekickToggle() {
   if (sidekickOpen) setTimeout(() => document.getElementById('sidekick-input').focus(), 100);
 }
 
+// ── 1b. AI AGENT ───────────────────────────────────────────
+// The model (via Worker /agent) can read the open project and PROPOSE creates/updates.
+// Reads run straight away with the user's own Firestore access. Writes are collected
+// into agentPending and only applied after the user presses Confirm. There is no delete tool.
+const AGENT_URL = WORKER_URL + '/agent';
+const AGENT_MAX_ROUNDS = 8, AGENT_MAX_CHANGES = 20;
+const AG_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const AG_STATUS = ['todo','progress','review','stuck','done'], AG_PRIO = ['Low','Medium','High','Critical'];
+const AG_STATUS_LBL = {todo:'Not Started',progress:'In Progress',review:'In Review',stuck:'Stuck',done:'Done'};
+let agentContents = [];     // Gemini conversation; model turns are kept verbatim (thought signatures)
+let agentPending = [];      // proposed writes waiting for Confirm
+let agentProjectId = null;  // conversation resets when another project is opened
+let agentBusy = false;
+
+function skEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function skAdd(cls, html) {
+  const box = document.getElementById('sidekick-messages');
+  const d = document.createElement('div'); d.className = cls; d.innerHTML = html;
+  box.appendChild(d); box.scrollTop = box.scrollHeight; return d;
+}
+function agentToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()); }
+function agentAddDays(iso, n) { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function agentNames(uids) { return (uids || []).map(u => gU(u)?.name || gU(u)?.email || 'Unknown'); }
+function agentItem(t, today) {
+  return { id: t.id, title: t.title || '', status: t.status || 'todo', progress: actualProgress(t), priority: t.priority || 'Medium',
+    start_date: t.startDate || null, due_date: t.dueDate || null, overdue: !!(t.dueDate && t.status !== 'done' && t.dueDate < today),
+    assignees: [...agentNames(t.assignees), ...(t.externalAssignees || [])], subtask_count: t.subtaskCount || 0 };
+}
+function agentPeople(name) {
+  const q = String(name || '').trim().toLowerCase(); if (!q) return [];
+  const members = Object.keys(CP?.members || {});
+  const exact = users.filter(u => (u.name || '').toLowerCase() === q);
+  const found = exact.length ? exact : users.filter(u => (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().startsWith(q));
+  return found.map(u => ({ uid: u.id, name: u.name || u.email, role: u.role || '', in_project: members.includes(u.id) || CP?.createdBy === u.id }));
+}
+function agentResolve(names) {
+  const uids = [], out = [];
+  for (const n of names || []) {
+    let m = agentPeople(n);
+    if (m.length > 1) { const inP = m.filter(x => x.in_project); if (inP.length === 1) m = inP; }
+    if (!m.length) throw new Error(`No VELOXA user matches "${n}". Ask the user who they mean.`);
+    if (m.length > 1) throw new Error(`"${n}" matches several users: ${m.map(x => x.name).join(', ')}. Ask the user which one.`);
+    uids.push(m[0].uid); out.push(m[0].name);
+  }
+  return { uids: [...new Set(uids)], names: [...new Set(out)] };
+}
+
+// ── Read tools (run immediately) ──
+async function agentRead(name, a) {
+  const today = agentToday();
+  if (name === 'list_tasks') {
+    let list = tasks.slice();
+    if (a.status) list = list.filter(t => (t.status || 'todo') === a.status);
+    if (a.overdue_only) list = list.filter(t => t.dueDate && t.status !== 'done' && t.dueDate < today);
+    if (a.due_within_days != null) { const lim = agentAddDays(today, Math.max(0, +a.due_within_days || 0)); list = list.filter(t => t.dueDate && t.status !== 'done' && t.dueDate >= today && t.dueDate <= lim); }
+    if (a.assignee_name) {
+      const ids = agentPeople(a.assignee_name).map(p => p.uid), q = a.assignee_name.toLowerCase();
+      list = list.filter(t => (t.assignees || []).some(u => ids.includes(u)) || (t.externalAssignees || []).some(x => x.toLowerCase().includes(q)));
+    }
+    if (a.search) { const q = a.search.toLowerCase(); list = list.filter(t => (t.title || '').toLowerCase().includes(q)); }
+    const out = list.slice(0, 60).map(t => agentItem(t, today));
+    if (a.include_subtasks) for (const o of out) {
+      if (!o.subtask_count) continue;
+      const s = await subCol(o.id).get();
+      o.subtasks = s.docs.map(d => agentItem({ id: d.id, ...d.data() }, today));
+    }
+    return { project: CP?.name || '', total: list.length, returned: out.length, tasks: out };
+  }
+  if (name === 'get_task') {
+    const t = tasks.find(x => x.id === a.task_id);
+    if (!t) throw new Error(`No task with id "${a.task_id}" in this project. Use list_tasks to find it.`);
+    const o = agentItem(t, today); o.description = (t.description || '').slice(0, 500); o.subtasks = [];
+    const s = await subCol(t.id).get();
+    for (const d of s.docs) {
+      const so = agentItem({ id: d.id, ...d.data() }, today);
+      if (so.subtask_count) { const ss = await subSubCol(t.id, d.id).get(); so.subtasks = ss.docs.map(x => agentItem({ id: x.id, ...x.data() }, today)); }
+      o.subtasks.push(so);
+    }
+    return o;
+  }
+  if (name === 'find_people') return { matches: agentPeople(a.name).slice(0, 10) };
+  throw new Error('Unknown tool ' + name);
+}
+
+// ── Write tools (validated now, applied after Confirm) ──
+function agentDate(v, f) { if (v == null || v === '') return null; if (!AG_DATE.test(v)) throw new Error(`${f} must be YYYY-MM-DD`); return v; }
+async function agentPropose(name, a) {
+  if (agentPending.length >= AGENT_MAX_CHANGES) throw new Error(`Too many changes in one request (max ${AGENT_MAX_CHANGES}). Ask the user to split the job.`);
+  if (a.status != null && !AG_STATUS.includes(a.status)) throw new Error('Invalid status');
+  if (a.priority != null && !AG_PRIO.includes(a.priority)) throw new Error('Invalid priority');
+  if (a.progress != null && !(Number.isInteger(+a.progress) && +a.progress >= 0 && +a.progress <= 100)) throw new Error('progress must be 0-100');
+  const who = Array.isArray(a.assignee_names) ? agentResolve(a.assignee_names) : null;
+  const dates = (st, du) => st || du ? `📅 ${st ? fmtD(st) : '—'} → ${du ? fmtD(du) : '—'}` : '';
+
+  if (name === 'create_task' || name === 'create_subtask') {
+    const title = String(a.title || '').trim().slice(0, 200); if (!title) throw new Error('title is required');
+    const st = agentDate(a.start_date, 'start_date'), du = agentDate(a.due_date, 'due_date');
+    if (st && du && du < st) throw new Error('due_date is before start_date');
+    const assignees = who ? who.uids : [CU.uid];
+    const whoTxt = '👤 ' + (who ? who.names : agentNames([CU.uid])).join(', ');
+    if (name === 'create_task') {
+      const status = a.status || 'todo';
+      return { kind: 'create_task', label: `➕ New task: <b>${skEsc(title)}</b>`, info: [dates(st, du), whoTxt, a.priority || ''].filter(Boolean),
+        data: { title, status, priority: a.priority || 'Medium', assignees, startDate: st, dueDate: du, description: String(a.description || '').slice(0, 2000), progress: status === 'done' ? 100 : 0 } };
+    }
+    const parent = tasks.find(x => x.id === a.task_id);
+    if (!parent) throw new Error(`No task with id "${a.task_id}" in this project`);
+    let parentLabel = parent.title || 'Untitled';
+    if (a.parent_subtask_id) {
+      const sd = await subCol(parent.id).doc(a.parent_subtask_id).get();
+      if (!sd.exists) throw new Error(`No subtask "${a.parent_subtask_id}" under that task`);
+      parentLabel += ' › ' + (sd.data().title || 'Untitled');
+    }
+    return { kind: 'create_subtask', tid: parent.id, sid: a.parent_subtask_id || null,
+      label: `➕ New ${a.parent_subtask_id ? 'sub-subtask' : 'subtask'}: <b>${skEsc(title)}</b> <span style="opacity:.7">in ${skEsc(parentLabel)}</span>`,
+      info: [dates(st, du), whoTxt, a.priority || ''].filter(Boolean),
+      data: { title, status: 'todo', priority: a.priority || 'Medium', assignees, startDate: st, dueDate: du } };
+  }
+
+  if (name === 'update_task') {
+    const parent = tasks.find(x => x.id === a.task_id);
+    if (!parent) throw new Error(`No task with id "${a.task_id}" in this project`);
+    if (a.subsubtask_id && !a.subtask_id) throw new Error('subsubtask_id needs subtask_id');
+    let ref = taskDoc(parent.id), old = parent, path = parent.title || 'Untitled';
+    if (a.subtask_id) {
+      const sref = subCol(parent.id).doc(a.subtask_id), sd = await sref.get();
+      if (!sd.exists) throw new Error(`No subtask "${a.subtask_id}" under that task`);
+      ref = sref; old = sd.data(); path += ' › ' + (old.title || 'Untitled');
+      if (a.subsubtask_id) {
+        const ssref = subSubCol(parent.id, a.subtask_id).doc(a.subsubtask_id), ssd = await ssref.get();
+        if (!ssd.exists) throw new Error(`No sub-subtask "${a.subsubtask_id}" under that subtask`);
+        ref = ssref; old = ssd.data(); path += ' › ' + (old.title || 'Untitled');
+      }
+    }
+    const upd = {}, changes = [];
+    const set = (field, key, val, show) => { const from = old[key] ?? null; if (String(from ?? '') !== String(val ?? '')) { upd[key] = val; changes.push({ field, from: show ? show(from) : (from ?? '—'), to: show ? show(val) : (val ?? '—') }); } };
+    if (a.title != null && String(a.title).trim()) set('title', 'title', String(a.title).trim().slice(0, 200));
+    if (a.start_date !== undefined) set('startDate', 'startDate', agentDate(a.start_date, 'start_date'));
+    if (a.due_date !== undefined) set('dueDate', 'dueDate', agentDate(a.due_date, 'due_date'));
+    if (a.priority != null) set('priority', 'priority', a.priority);
+    let status = a.status != null ? a.status : (old.status || 'todo');
+    let progress = a.progress != null ? +a.progress : null;
+    // Same rules as the detail panel: Done = 100%, and 100% is only allowed when Done
+    if (status === 'done') progress = 100;
+    else if (progress === 100) status = 'done';
+    else if (a.status != null && (old.progress || 0) >= 100 && progress == null) progress = 90;
+    if (status !== (old.status || 'todo')) set('status', 'status', status, v => AG_STATUS_LBL[v || 'todo'] || v);
+    if (progress != null) set('progress', 'progress', progress);
+    if (who) {
+      const oldU = [...(old.assignees || [])].sort(), newU = [...who.uids].sort();
+      if (JSON.stringify(oldU) !== JSON.stringify(newU)) { upd.assignees = who.uids; changes.push({ field: 'assignees', from: agentNames(old.assignees).join(', ') || '—', to: who.names.join(', ') }); }
+    }
+    const st = upd.startDate !== undefined ? upd.startDate : old.startDate, du = upd.dueDate !== undefined ? upd.dueDate : old.dueDate;
+    if (st && du && du < st) throw new Error(`due date ${du} would be before start date ${st}`);
+    if (!changes.length) throw new Error('Nothing to change: the item already has these values');
+    if (upd.status === 'done') upd.completedAt = 'SERVER_TS';
+    else if (upd.status && old.status === 'done') upd.completedAt = null;
+    return { kind: 'update', tid: parent.id, sid: a.subtask_id || null, ssid: a.subsubtask_id || null, ref, old, upd, changes,
+      label: `✏️ <b>${skEsc(path)}</b>`, info: changes.map(c => `${c.field}: ${skEsc(c.from)} → ${skEsc(c.to)}`) };
+  }
+  throw new Error('Unknown tool ' + name);
+}
+
+async function agentApply(c) {
+  const ts = firebase.firestore.FieldValue.serverTimestamp();
+  const byName = (CUD?.name || CUD?.email || '') + ' (via AI agent)';
+  if (c.kind === 'create_task') {
+    const d = c.data;
+    const ref = await taskCol().add({ ...d, subtaskCount: 0, completedAt: d.status === 'done' ? ts : null,
+      order: tasks.length ? Math.max(...tasks.map(t => t.order || 0)) + 1000 : 1000,
+      createdBy: CU.uid, createdVia: 'ai-agent', createdAt: ts, updatedAt: ts });
+    d.assignees.filter(u => u !== CU.uid).forEach(u => sendNotif(u, 'task_assigned', `📋 You were assigned the task: "${d.title.substring(0, 40)}"`, ref.id));
+    return;
+  }
+  if (c.kind === 'create_subtask') {
+    const d = c.data;
+    const col = c.sid ? subSubCol(c.tid, c.sid) : subCol(c.tid);
+    await col.add({ ...d, createdBy: CU.uid, createdVia: 'ai-agent', createdAt: ts });
+    d.assignees.filter(u => u !== CU.uid).forEach(u => sendNotif(u, 'task_assigned', `📌 You were assigned to ${c.sid ? 'sub-subtask' : 'subtask'} "${d.title.substring(0, 30)}"`, c.tid));
+    if (c.sid) await rollupSubSub(c.tid, c.sid); else await rollupTask(c.tid);
+    return;
+  }
+  if (c.kind === 'update') {
+    const upd = { ...c.upd, updatedAt: ts };
+    if (upd.completedAt === 'SERVER_TS') upd.completedAt = ts;
+    await c.ref.update(upd);
+    await c.ref.collection('amendments').add({ by: CU.uid, byName, at: ts, changes: c.changes });
+    const title = (upd.title || c.old.title || '').substring(0, 30);
+    if (upd.status) [...new Set([...(c.old.assignees || []), c.old.createdBy].filter(u => u && u !== CU.uid))]
+      .forEach(u => sendNotif(u, 'task_updated', `✏️ Status "${title}" → ${AG_STATUS_LBL[upd.status] || upd.status}`, c.tid));
+    if (upd.assignees) upd.assignees.filter(u => !(c.old.assignees || []).includes(u) && u !== CU.uid)
+      .forEach(u => sendNotif(u, 'task_assigned', `📌 You were assigned to "${title}"`, c.tid));
+    const reopened = !!upd.status && upd.status !== 'done';
+    if (c.ssid) await rollupSubSub(c.tid, c.sid, reopened);
+    else if (c.sid) await rollupTask(c.tid, reopened);
+  }
+}
+
+// ── Conversation loop ──
+async function agentCall() {
+  const token = await CU.getIdToken();
+  const res = await fetch(AGENT_URL, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify({ contents: agentContents, context: { today: agentToday(), project: CP?.name || '', userName: CUD?.name || CUD?.email || '', role: CUD?.role || '' } })
+  });
+  const json = await res.json().catch(() => ({}));
+  // Worker not updated yet: unknown POST paths fall through to the email handler
+  if (res.status === 404 || json.error === 'Unknown email type') { const e = new Error('agent-unavailable'); e.unavailable = true; throw e; }
+  if (!res.ok || json.error) throw new Error(json.error || ('HTTP ' + res.status));
+  return json.content;
+}
+
+async function agentRun(userText) {
+  if (CPid !== agentProjectId) { agentContents = []; agentPending = []; agentProjectId = CPid; }
+  const mark = agentContents.length;
+  agentContents.push({ role: 'user', parts: [{ text: userText }] });
+  try { return await agentLoop(); }
+  catch (e) { agentContents.length = mark; agentPending = []; throw e; }   // never leave a half-finished tool round behind
+}
+async function agentLoop() {
+  for (let round = 0; round < AGENT_MAX_ROUNDS; round++) {
+    const content = await agentCall();
+    agentContents.push(content);
+    const parts = content.parts || [];
+    const calls = parts.filter(p => p.functionCall);
+    const text = parts.filter(p => p.text && !p.thought).map(p => p.text).join('\n').trim();
+    if (!calls.length) return text;
+    if (text) skAdd('sk-msg-ai', skEsc(text).replace(/\n/g, '<br>'));
+    const responses = [];
+    for (const p of calls) {
+      const { name, args } = p.functionCall; const a = args || {};
+      let response;
+      try {
+        if (['list_tasks', 'get_task', 'find_people'].includes(name)) response = await agentRead(name, a);
+        else { const ch = await agentPropose(name, a); agentPending.push(ch); response = { status: 'proposed', waiting_for_user_confirm: true, pending_changes: agentPending.length }; }
+      } catch (e) { response = { error: e.message }; }
+      responses.push({ functionResponse: { name, response } });
+    }
+    agentContents.push({ role: 'user', parts: responses });
+  }
+  return 'I stopped because this needed too many steps. Please ask in smaller parts.';
+}
+
+function agentShowPending() {
+  if (!agentPending.length) return;
+  const items = agentPending.map(c => `<div style="padding:6px 0;border-top:1px solid var(--border)">${c.label}${c.info.length ? '<div style="font-size:11px;color:var(--text2);margin-top:2px">' + c.info.join('<br>') + '</div>' : ''}</div>`).join('');
+  const card = skAdd('sk-msg-ai agent-card', `<div style="font-weight:700;margin-bottom:4px">🤖 ${agentPending.length} change(s) to confirm</div>${items}
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-primary" style="flex:1;padding:6px 10px;font-size:12px" onclick="agentConfirm(this)">✅ Confirm</button>
+    <button class="btn btn-ghost" style="flex:1;padding:6px 10px;font-size:12px" onclick="agentCancel(this)">✕ Cancel</button></div>`);
+  card.style.maxWidth = '100%';
+}
+function agentCardDone(btn, html) { const row = btn.parentElement; row.outerHTML = `<div style="margin-top:8px;font-size:12px">${html}</div>`; }
+async function agentConfirm(btn) {
+  if (agentBusy || !agentPending.length) return;
+  agentBusy = true; btn.disabled = true; btn.textContent = '⏳ Saving...';
+  const list = agentPending; agentPending = [];
+  let ok = 0; const errs = [];
+  for (const c of list) { try { await agentApply(c); ok++; } catch (e) { errs.push(e.message); } }
+  agentBusy = false;
+  agentCardDone(btn, `✅ Saved ${ok} change(s)${errs.length ? `<br><span style="color:#ef4444">❌ ${errs.length} failed: ${skEsc(errs.join('; '))}</span>` : ''}`);
+  agentContents.push({ role: 'user', parts: [{ text: `[App note] The user pressed Confirm. ${ok} change(s) saved${errs.length ? ', ' + errs.length + ' failed: ' + errs.join('; ') : ''}.` }] });
+  showToast(`🤖 ${ok} change(s) saved`);
+}
+function agentCancel(btn) {
+  if (agentBusy) return;
+  agentPending = [];
+  agentCardDone(btn, '✕ Cancelled. Nothing was changed.');
+  agentContents.push({ role: 'user', parts: [{ text: '[App note] The user pressed Cancel. Nothing was saved.' }] });
+}
+
 async function sidekickSend() {
   const input = document.getElementById('sidekick-input');
   const msg = input.value.trim();
-  if (!msg) return;
+  if (!msg || agentBusy) return;
   input.value = '';
-
-  const msgs = document.getElementById('sidekick-messages');
-
-  // Add user message
-  msgs.innerHTML += `<div class="sk-msg-user">${msg}</div>`;
-  msgs.innerHTML += `<div class="sk-msg-thinking" id="sk-thinking">✨ Thinking...</div>`;
-  msgs.scrollTop = msgs.scrollHeight;
-
-  sidekickHistory.push({ role: 'user', text: msg });
-
+  skAdd('sk-msg-user', skEsc(msg));
+  if (agentPending.length) {
+    agentPending = [];
+    document.querySelectorAll('#sidekick-messages .agent-card button').forEach(b => { if (b.parentElement) agentCardDone(b, '✕ Replaced by your new message. Nothing was changed.'); });
+    agentContents.push({ role: 'user', parts: [{ text: '[App note] The user sent a new message instead of confirming, so the proposed changes were discarded.' }] });
+  }
+  if (!CPid) { skAdd('sk-msg-ai', 'Open a project first, then ask me about it.'); return; }
+  const thinking = skAdd('sk-msg-thinking', '✨ Thinking...');
+  agentBusy = true;
   try {
-    const recentTasks = tasks.slice(0, 10).map(t => ({
-      title: t.title, status: t.status, priority: t.priority, dueDate: t.dueDate
-    }));
+    const reply = await agentRun(msg);
+    thinking.remove();
+    skAdd('sk-msg-ai', skEsc(reply || 'Done.').replace(/\n/g, '<br>'));
+    agentShowPending();
+  } catch (e) {
+    thinking.remove();
+    if (e.unavailable) await sidekickLegacy(msg);
+    else skAdd('sk-msg-ai', `<span style="color:#ef4444">❌ Error: ${skEsc(e.message)}</span>`);
+  } finally { agentBusy = false; }
+}
 
-    const res = await callAI('sidekick_chat', {
-      message: msg,
-      project: CP?.name || '',
-      taskCount: tasks.length,
-      recentTasks,
-      history: sidekickHistory.slice(-6)
-    });
-
-    document.getElementById('sk-thinking')?.remove();
+// Old chat-only Sidekick, used until the Worker has the /agent endpoint
+async function sidekickLegacy(msg) {
+  sidekickHistory.push({ role: 'user', text: msg });
+  try {
+    const recentTasks = tasks.slice(0, 10).map(t => ({ title: t.title, status: t.status, priority: t.priority, dueDate: t.dueDate }));
+    const res = await callAI('sidekick_chat', { message: msg, project: CP?.name || '', taskCount: tasks.length, recentTasks, history: sidekickHistory.slice(-6) });
     const reply = res.reply || 'Sorry, no response.';
-    msgs.innerHTML += `<div class="sk-msg-ai">${reply.replace(/\n/g,'<br>')}</div>`;
+    skAdd('sk-msg-ai', skEsc(reply).replace(/\n/g, '<br>'));
     sidekickHistory.push({ role: 'ai', text: reply });
-    msgs.scrollTop = msgs.scrollHeight;
-  } catch(e) {
-    document.getElementById('sk-thinking')?.remove();
-    msgs.innerHTML += `<div class="sk-msg-ai" style="color:#ef4444">❌ Error: ${e.message}</div>`;
-    msgs.scrollTop = msgs.scrollHeight;
+  } catch (e) {
+    skAdd('sk-msg-ai', `<span style="color:#ef4444">❌ Error: ${skEsc(e.message)}</span>`);
   }
 }
 

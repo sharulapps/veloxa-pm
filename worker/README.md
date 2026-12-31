@@ -1,32 +1,31 @@
 # Cloudflare Worker — `veloxa-email-worker`
 
-Deployed at `https://veloxa-email-worker.snsgoldresources.workers.dev`.
+Deployed at `https://veloxa-email-worker.snsgoldresources.workers.dev`. **Not** deployed automatically: after changing `worker.js`, paste the whole file into Cloudflare → Workers & Pages → `veloxa-email-worker` → **Edit code** → **Deploy**.
 
-## ⚠️ This copy is OUTDATED
-
-`worker.js` here only handles email (`POST` with `type: welcome | reset | mom`).
-The deployed Worker also serves endpoints that `public/app.html` calls:
+`worker.js` was synced from the live Worker on 2026-12-31, then extended with `/agent` and the `veloxa-manage` CORS origins.
 
 | Endpoint | Used by |
 |---|---|
-| `GET /files?projectId=…` | Docs tab — list files (R2 bucket `veloxa`) |
-| `POST /upload` | Docs tab — upload |
-| `POST /delete` | Docs tab — delete |
-| `POST /ai` | My Buddy AI Sidekick (Gemini) |
+| `POST /` with `type: welcome \| reset \| mom` | admin.html (new user, reset), app.html (MOM email), via Resend |
+| `GET /files?projectId=…`, `POST /upload`, `DELETE /delete` | Docs tab (R2 bucket binding `R2`, public URL `R2_PUBLIC_URL`) |
+| `POST /ai` | AI task suggest, MOM summarize, project summary (Gemini). No auth. |
+| `POST /agent` | My Buddy AI agent (Gemini function calling). Requires a Firebase ID token (`Authorization: Bearer …`). |
 
-**Do not deploy this file as-is** — it would break Docs and AI.
-Replace it with the live code first: Cloudflare Dashboard → Workers & Pages →
-`veloxa-email-worker` → Edit code → copy everything into `worker.js`.
+## Secrets / variables
 
-## Secrets / variables (set in Cloudflare, never commit)
+| Name | What |
+|---|---|
+| `RESEND_API_KEY` | Resend |
+| `FROM_DOMAIN` | sender domain |
+| `GEMINI_API_KEY` | Gemini, used by `/ai` and `/agent` |
+| `R2_PUBLIC_URL` | public base URL of the R2 bucket |
+| `AGENT_MODEL` | optional, default `gemini-3.1-flash-lite` |
+| `FIREBASE_PROJECT_ID` | optional, default `veloxa-pm` (used to check ID tokens) |
 
-- `RESEND_API_KEY` — Resend API key
-- `FROM_DOMAIN` — sender domain (pending verification)
-- `GEMINI_API_KEY` — used by `/ai`
-- R2 binding for bucket `veloxa`
+## How `/agent` works
 
-## Deploy (optional, once the file is current)
+The Worker only talks to Gemini. It verifies the caller's Firebase ID token, sends the conversation and the tool list (`list_tasks`, `get_task`, `find_people`, `create_task`, `create_subtask`, `update_task`), and returns the model's turn as-is. app.html runs the tools in the browser with the user's own Firestore access. Create and update calls are only shown as a proposal, and nothing is written until the user presses **Confirm**. There is no delete tool.
 
-```bash
-npx wrangler deploy worker/worker.js --name veloxa-email-worker
-```
+## CORS
+
+Allowed origins: `veloxa-pm.pages.dev`, `veloxa-mnsb.pages.dev`, `veloxa-manage.pages.dev`, any `*.veloxa-manage.pages.dev` preview, and localhost.
