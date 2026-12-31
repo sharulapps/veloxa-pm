@@ -68,6 +68,7 @@ workspaces/{ws}/projects/{pid}            members: { uid: role }, color, monthly
      /amendments/{aid}                    change log (read by exec.html)
   /chat/{mid}/threads/{tid}
   /meetings/{mid}
+  /docMeta/{encodeURIComponent(r2Key)}    Docs tab labels: title, category, note (files themselves are in R2 via the Worker)
 users/{uid}                               name, email, role, workspaceId, status, plant, dept, empId
   /notifications/{nid}
   /stickyNotes/{nid}
