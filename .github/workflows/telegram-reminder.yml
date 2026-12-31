@@ -1,0 +1,39 @@
+name: Telegram task reminder
+
+on:
+  schedule:
+    # 23:47 UTC = 07:47 Malaysia time. GitHub may start scheduled runs a few minutes late.
+    - cron: '47 23 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the message in the log instead of sending it'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-reminder
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Send reminder
+        run: node scripts/telegram-reminder.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          APP_URL: ${{ vars.APP_URL }}
+          DUE_SOON_DAYS: ${{ vars.DUE_SOON_DAYS }}
+          SEND_WHEN_EMPTY: ${{ vars.SEND_WHEN_EMPTY }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}

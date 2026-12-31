@@ -68,3 +68,7 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 - index/app/admin/exec now link `manifest.json`, set theme-color and Apple touch icon, and register `/sw.js`. Before this, nothing linked them, so the app could not be installed.
 - `sw.js` rewritten: page navigations are network first (always the latest deploy), with a cached copy or an "offline" page as fallback. Handles the Cloudflare `/app.html` → `/app` redirect. CDN libraries and icons are cache first. Firebase, Worker and same-origin JS are never intercepted. Cache version `v2` clears the old caches.
 - `manifest.json`: removed the fake screenshot (it was the icon), icons marked `any`, and the shortcut now opens `/app` (the old `?view=mytasks` was never handled).
+
+## 2026-12-31 (Telegram reminder)
+
+- New `scripts/telegram-reminder.mjs` and GitHub Actions workflow `telegram-reminder.yml`. Every morning it sends a Telegram message listing overdue tasks, tasks due today, and tasks due in the next 3 days (tasks and level-2 subtasks, grouped by project, with assignees). Setup: `docs/telegram-reminder.md`.

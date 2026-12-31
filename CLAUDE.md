@@ -19,6 +19,7 @@ public/                 ← the website. Cloudflare Pages output dir. Everything
   manifest.json, sw.js, icon-*.png   PWA: index/app/admin/exec link the manifest and register /sw.js (network-first pages, offline fallback)
 worker/                 Cloudflare Worker source (OUTDATED copy — see worker/README.md). Not deployed by Pages.
 firestore.rules         DRAFT rules (not what's live). Not deployed by Pages.
+scripts/telegram-reminder.mjs   daily Telegram reminder (overdue / due today / due soon). Run by .github/workflows/telegram-reminder.yml. No npm deps. Setup: docs/telegram-reminder.md
 docs/                   changelog and old setup notes
 ```
 
