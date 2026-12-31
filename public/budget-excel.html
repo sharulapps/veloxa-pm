@@ -318,7 +318,8 @@ td input.dirty{border-color:var(--actual);background:color-mix(in srgb,var(--act
   <button class="btn accent" id="applyBtn">Save to file</button>
 </div>
 
-<script type="text/python" id="engineSrc">"""
+<script type="text/python" id="engineSrc">
+"""
 budget_engine.py — MNSB Maintenance Budget (Plan vs Actual) engine.  Stdlib only.
 
  * list_sheets(xlsx_bytes)                      -> ["DEC'25 rev 2", ..., "SEP'26 (6)"]
@@ -681,13 +682,13 @@ def parse_sheet(data: bytes, sheet_name: str):
     max_row = max(sh.rows) if sh.rows else 0
     up = lambda ref: str(val(ref) or "").strip().upper()
 
-    sections, summary = [], []
+    sections, summary, warnings = [], [], []
     r = 1
     while r <= max_row:
         if up(f"A{r}") == "NO" and up(f"C{r}") == "ITEMS":
             name = next((str(val(f"A{k}")).strip() for k in range(r - 1, max(r - 4, 0), -1)
                          if str(val(f"A{k}") or "").strip()), "")
-            sec = {"name": name, "header_row": r, "items": [], "subtotal_row": None}
+            sec = {"name": name, "header_row": r, "items": [], "excluded": [], "subtotal_row": None}
             k = r + 2
             while k <= max_row:
                 a = val(f"A{k}")
@@ -701,13 +702,24 @@ def parse_sheet(data: bytes, sheet_name: str):
                     aq, ap = val(f"E{k}"), val(f"H{k}")
                     j_f, j_v = fml(f"J{k}"), val(f"J{k}")
                     act = _num(aq) * _num(ap) if (j_f or j_v in (None, "")) else _num(j_v)
+                    # PLAN = TOTAL PLAN column (I) as Excel shows it. Blank I = row removed
+                    # (a removed/struck row keeps its qty & price, so qty*price must NOT count).
+                    i_v = val(f"I{k}")
+                    removed = i_v in (None, "")
+                    if removed and aq in (None, "") and j_v in (None, ""):
+                        sec["excluded"].append({"row": k, "item": str(val(f"C{k}") or "").strip(),
+                                                "ignored_plan": round(pq * pp, 2)})
+                        k += 1
+                        continue
+                    plan_total = 0.0 if removed else _num(i_v)
                     eta = val(f"O{k}")
                     if isinstance(eta, (int, float)) and cells.get(f"O{k}", {}).get("s") in date_styles:
                         eta = (EXCEL_EPOCH + datetime.timedelta(days=int(eta))).isoformat()
                     sec["items"].append({
                         "row": k, "no": a, "code": val(f"B{k}"),
                         "item": str(val(f"C{k}") or "").strip(), "unit": val(f"F{k}"),
-                        "plan_qty": pq, "plan_price": pp, "plan_total": round(pq * pp, 2),
+                        "plan_qty": pq, "plan_price": pp, "plan_total": round(plan_total, 2),
+                        "removed": removed,
                         "act_qty": aq, "act_price": ap, "act_total": round(act, 2),
                         "act_total_is_formula": bool(j_f), "act_total_value": j_v,
                         "po": val(f"K{k}"), "supplier": val(f"L{k}"),
@@ -716,6 +728,11 @@ def parse_sheet(data: bytes, sheet_name: str):
                 k += 1
             sec["plan_total"] = round(sum(i["plan_total"] for i in sec["items"]), 2)
             sec["act_total"] = round(sum(i["act_total"] for i in sec["items"]), 2)
+            # Sub-total actual (col J) must be a formula/value, else Excel summary under-counts
+            sj = val(f"J{sec['subtotal_row']}") if sec["subtotal_row"] else None
+            if sec["subtotal_row"] and str(sj if sj is not None else "").strip() == "" and sec["act_total"]:
+                warnings.append(f"{name}: J{sec['subtotal_row']} (sub-total ACTUAL) is empty — "
+                                f"RM{sec['act_total']:,.2f} not included in summary")
             sections.append(sec)
             r = k + 1
             continue
@@ -734,7 +751,7 @@ def parse_sheet(data: bytes, sheet_name: str):
         r += 1
 
     return {"sheet": sheet_name, "title": val("A2") or sheet_name,
-            "sections": sections, "summary": summary,
+            "sections": sections, "summary": summary, "warnings": warnings,
             "plan_total": round(sum(s["plan_total"] for s in sections), 2),
             "act_total": round(sum(s["act_total"] for s in sections), 2)}
 
@@ -1285,7 +1302,8 @@ function postToParent(kind, reason){
     const secs = S.data.sections.map(s => { const t = sectionTotals(s); return {name: s.name, plan: +t.plan.toFixed(2), actual: +t.act.toFixed(2), items: t.n, done: t.done}; });
     payload = { kind, reason, file: S.fileName, sheet: S.sheet, title: S.data.title,
       planTotal: +secs.reduce((a,s)=>a+s.plan,0).toFixed(2), actualTotal: +secs.reduce((a,s)=>a+s.actual,0).toFixed(2),
-      sections: secs, summary: S.data.summary.map(s => ({desc: s.desc, plan: s.plan, actual: s.actual})) };
+      sections: secs, summary: S.data.summary.map(s => ({desc: s.desc, plan: s.plan, actual: s.actual})),
+      warnings: S.data.warnings || [] };
   }
   if (kind === "ot" && O.data){
     const g = otGrand();
