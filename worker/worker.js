@@ -307,14 +307,23 @@ async function listFiles(request, env, origin) {
     const url = new URL(request.url);
     const projectId = url.searchParams.get("projectId") || "";
     if (!projectId) return jsonRes({ error: "Missing projectId" }, 400, origin);
-    const listed = await env.R2.list({ prefix: `${projectId}/` });
-    const files = listed.objects.map((obj) => ({
+    // customMetadata is only returned by list() when asked for. Without it the
+    // file name fell back to the storage key ("1789..._LR_20LIFTING_20UNIT.pdf").
+    const objects = [];
+    let cursor;
+    do {
+      const listed = await env.R2.list({ prefix: `${projectId}/`, include: ["customMetadata"], cursor });
+      objects.push(...listed.objects);
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor && objects.length < 5000);
+    const decode = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
+    const files = objects.map((obj) => ({
       key: obj.key,
-      name: obj.customMetadata?.originalName || obj.key.split("/").pop(),
+      name: decode(obj.customMetadata?.originalName || obj.key.split("/").pop().replace(/^\d{13}_/, "")),
       size: obj.size,
       uploaded: obj.uploaded,
       url: `${env.R2_PUBLIC_URL}/${obj.key}`,
-      uploadedBy: obj.customMetadata?.uploadedBy || ""
+      uploadedBy: decode(obj.customMetadata?.uploadedBy || "")
     }));
     return jsonRes({ files }, 200, origin);
   } catch (e) {

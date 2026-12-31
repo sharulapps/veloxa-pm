@@ -520,12 +520,31 @@ body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);displ
 .docs-btn:hover{background:var(--accent-light);color:var(--accent);border-color:var(--accent)}
 .docs-btn.del:hover{background:#fee2e2;color:#ef4444;border-color:#ef4444}
 .docs-empty{text-align:center;padding:48px 20px;color:var(--text3);font-size:13px}
+.docs-toolbar{display:flex;gap:8px;margin-bottom:10px}
+.docs-search{flex:1;min-width:0;box-sizing:border-box;border:1px solid var(--border2);border-radius:9px;padding:9px 12px;font-size:13px;font-family:inherit;background:var(--white);color:var(--text);outline:none}
+.docs-search:focus{border-color:var(--accent)}
+.docs-sort{border:1px solid var(--border2);border-radius:9px;padding:8px 10px;font-size:12px;font-family:inherit;background:var(--white);color:var(--text2)}
+.docs-chips,.docs-cat-pick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.docs-chip{border:1px solid var(--border2);background:var(--white);border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;color:var(--text2);font-family:inherit}
+.docs-chip span{opacity:.6;margin-left:2px}
+.docs-chip.on{background:var(--accent);border-color:var(--accent);color:white}
+.docs-cat{display:inline-block;background:var(--accent-light);color:var(--accent);border-radius:5px;padding:1px 7px;font-size:11px;font-weight:600;margin-right:6px;vertical-align:1px}
+.docs-file-orig{font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}
+.docs-file-note{font-size:11px;color:var(--text2);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.docs-btn.hint{border-style:dashed}
+.docs-lbl-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+.docs-lbl-box{background:var(--white);color:var(--text);border-radius:14px;padding:20px;width:100%;max-width:520px;max-height:90vh;overflow:auto;box-sizing:border-box}
+.docs-lbl-rows{display:flex;flex-direction:column;gap:14px}
+.docs-lbl-row{display:flex;flex-direction:column;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.docs-lbl-row:last-child{border-bottom:none;padding-bottom:0}
+.docs-lbl-file{font-size:12px;font-weight:600;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .docs-upload-progress{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
 .docs-progress-bar-wrap{flex:1;background:var(--border);border-radius:4px;height:6px;overflow:hidden}
 .docs-progress-bar{height:100%;background:var(--accent-grad);border-radius:4px;transition:width 0.3s;width:0%}
 @media(max-width:768px){
   #docs-container{padding:12px}
   .docs-file-actions{flex-direction:column;gap:4px}
+  .docs-toolbar{flex-direction:column}
   .docs-btn{font-size:11px;padding:4px 8px}
 }
 
@@ -5062,17 +5081,34 @@ function formatDocDate(ts) {
   return new Date(ts).toLocaleDateString('en-MY', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
 }
 
+// Labels (title / category / note) live in Firestore: projects/{pid}/docMeta/{encodeURIComponent(key)}
+const DOC_CATS = ['Quotation','Purchase Order','Invoice','Delivery Order','Drawing','Photo','Report','Manual','Certificate','Contract','Other'];
+let docsFiles = [], docsMeta = {}, docsQuery = '', docsCat = 'all', docsSort = 'new', docsProjId = null;
+const docsMetaCol = pid => db.collection('workspaces').doc(wsId()).collection('projects').doc(pid).collection('docMeta');
+const docsMetaId = key => encodeURIComponent(key);
+function docsEsc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+// Fallback for an old Worker that returns the storage key as the name
+function docsCleanName(n) { let s = String(n || ''); try { s = decodeURIComponent(s); } catch (_) {} return s.replace(/^\d{13}_/, ''); }
+function docsUploader(v) { return gU(v)?.name || v || ''; }
+function docsMetaOf(f) { return docsMeta[docsMetaId(f.key)] || {}; }
+
 async function renderDocs(proj) {
   const container = document.getElementById('docs-container');
   if (!container) return;
+  if (docsProjId !== proj.id) { docsQuery = ''; docsCat = 'all'; docsProjId = proj.id; }
   container.innerHTML = '<div class="docs-empty">⏳ Loading documents...</div>';
   try {
-    const res = await fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(proj.id)}`);
+    const [res, metaSnap] = await Promise.all([
+      fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(proj.id)}`),
+      docsMetaCol(proj.id).get().catch(e => { console.warn('[docs] labels not loaded', e); return null; })
+    ]);
     const data = await res.json();
-    const files = data.files || [];
+    if (data.error) throw new Error(data.error);
+    docsFiles = (data.files || []).map(f => ({ ...f, name: docsCleanName(f.name) }));
+    docsMeta = {}; (metaSnap?.docs || []).forEach(d => { docsMeta[d.id] = d.data(); });
     container.innerHTML = `
       <div class="docs-header">
-        <div class="docs-title">📁 Project Documents — ${proj.name}</div>
+        <div class="docs-title">📁 Project Documents — ${docsEsc(proj.name)}</div>
         <button class="docs-upload-btn" onclick="docsOpenPicker()">⬆ Upload File</button>
       </div>
       <div class="docs-dropzone" id="docs-dropzone"
@@ -5085,11 +5121,18 @@ async function renderDocs(proj) {
         <div class="docs-dropzone-sub">PDF, Word, Excel, Image, Video — max 50MB</div>
       </div>
       <div id="docs-upload-list"></div>
-      <div class="docs-list" id="docs-file-list">
-        ${files.length === 0
-          ? '<div class="docs-empty">No documents yet. Upload your first file!</div>'
-          : files.map(f => docsFileHTML(f)).join('')}
-      </div>`;
+      <div class="docs-toolbar">
+        <input class="docs-search" id="docs-search" type="search" placeholder="🔍 Search name, title, category, note, uploader..." value="${docsEsc(docsQuery)}" oninput="docsQuery=this.value;docsRenderList()">
+        <select class="docs-sort" onchange="docsSort=this.value;docsRenderList()">
+          <option value="new"${docsSort === 'new' ? ' selected' : ''}>Newest first</option>
+          <option value="old"${docsSort === 'old' ? ' selected' : ''}>Oldest first</option>
+          <option value="name"${docsSort === 'name' ? ' selected' : ''}>Name A–Z</option>
+          <option value="cat"${docsSort === 'cat' ? ' selected' : ''}>Category</option>
+        </select>
+      </div>
+      <div class="docs-chips" id="docs-chips"></div>
+      <div class="docs-list" id="docs-file-list"></div>`;
+    docsRenderList();
     if (!document.getElementById('docs-file-input')) {
       const inp = document.createElement('input');
       inp.type = 'file'; inp.id = 'docs-file-input'; inp.multiple = true;
@@ -5099,27 +5142,102 @@ async function renderDocs(proj) {
       document.body.appendChild(inp);
     }
   } catch(e) {
-    container.innerHTML = `<div class="docs-empty">❌ Failed to load documents: ${e.message}</div>`;
+    container.innerHTML = `<div class="docs-empty">❌ Failed to load documents: ${docsEsc(e.message)}</div>`;
   }
 }
 
-function docsFileHTML(f) {
-  const icon = getFileIcon(f.name);
-  const size = formatBytes(f.size);
-  const date = formatDocDate(f.uploaded);
-  const safeKey = encodeURIComponent(f.key);
-  return `<div class="docs-item" id="doc-${safeKey}">
-    <div class="docs-file-icon">${icon}</div>
+function docsRenderList() {
+  const list = document.getElementById('docs-file-list'), chips = document.getElementById('docs-chips');
+  if (!list) return;
+  const counts = { all: docsFiles.length, none: 0 };
+  docsFiles.forEach(f => { const c = docsMetaOf(f).category; if (c) counts[c] = (counts[c] || 0) + 1; else counts.none++; });
+  const cats = Object.keys(counts).filter(k => k !== 'all' && k !== 'none').sort();
+  if (docsCat !== 'all' && !counts[docsCat]) docsCat = 'all';
+  const chip = (k, label) => `<button class="docs-chip${docsCat === k ? ' on' : ''}" onclick="docsCat=${docsEsc(JSON.stringify(k))};docsRenderList()">${docsEsc(label)} <span>${counts[k]}</span></button>`;
+  chips.innerHTML = docsFiles.length ? chip('all', 'All') + cats.map(c => chip(c, c)).join('') + (counts.none && cats.length ? chip('none', 'Unlabelled') : '') : '';
+  const q = docsQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let rows = docsFiles.map((f, i) => ({ f, i, m: docsMetaOf(f) }))
+    .filter(({ m }) => docsCat === 'all' || (docsCat === 'none' ? !m.category : m.category === docsCat))
+    .filter(({ f, m }) => { const hay = [f.name, m.title, m.category, m.note, docsUploader(f.uploadedBy), formatDocDate(f.uploaded)].join(' ').toLowerCase(); return q.every(w => hay.includes(w)); });
+  const t = f => new Date(f.uploaded || 0).getTime(), nm = r => (r.m.title || r.f.name).toLowerCase();
+  rows.sort(docsSort === 'old' ? (a, b) => t(a.f) - t(b.f) : docsSort === 'name' ? (a, b) => nm(a).localeCompare(nm(b))
+    : docsSort === 'cat' ? (a, b) => (a.m.category || '~').localeCompare(b.m.category || '~') || t(b.f) - t(a.f) : (a, b) => t(b.f) - t(a.f));
+  list.innerHTML = !docsFiles.length ? '<div class="docs-empty">No documents yet. Upload your first file!</div>'
+    : !rows.length ? '<div class="docs-empty">No documents match your search.</div>'
+    : rows.map(r => docsFileHTML(r.f, r.i, r.m)).join('');
+}
+
+function docsFileHTML(f, i, m = {}) {
+  const meta = [formatBytes(f.size), formatDocDate(f.uploaded), docsUploader(f.uploadedBy)].filter(Boolean).join(' · ');
+  return `<div class="docs-item">
+    <div class="docs-file-icon">${getFileIcon(f.name)}</div>
     <div class="docs-file-info">
-      <div class="docs-file-name" title="${f.name}">${f.name}</div>
-      <div class="docs-file-meta">${size} · ${date}${f.uploadedBy ? ' · ' + f.uploadedBy : ''}</div>
+      <div class="docs-file-name" title="${docsEsc(m.title || f.name)}">${m.category ? `<span class="docs-cat">${docsEsc(m.category)}</span>` : ''}${docsEsc(m.title || f.name)}</div>
+      ${m.title ? `<div class="docs-file-orig" title="${docsEsc(f.name)}">${docsEsc(f.name)}</div>` : ''}
+      <div class="docs-file-meta">${docsEsc(meta)}</div>
+      ${m.note ? `<div class="docs-file-note">📝 ${docsEsc(m.note)}</div>` : ''}
     </div>
     <div class="docs-file-actions">
-      <button class="docs-btn" onclick="docsPreview('${f.url}','${f.name}')">👁 Preview</button>
-      <button class="docs-btn" onclick="docsDownload('${f.url}','${f.name}')">⬇ Download</button>
-      <button class="docs-btn del" onclick="docsDelete('${f.key}','${safeKey}')">🗑 Delete</button>
+      <button class="docs-btn${m.title || m.category ? '' : ' hint'}" onclick="docsLabel([${i}])">🏷 ${m.title || m.category ? 'Edit label' : 'Add label'}</button>
+      <button class="docs-btn" onclick="docsPreviewIdx(${i})">👁 Preview</button>
+      <button class="docs-btn" onclick="docsDownloadIdx(${i})">⬇ Download</button>
+      <button class="docs-btn del" onclick="docsDeleteIdx(${i})">🗑 Delete</button>
     </div>
   </div>`;
+}
+function docsPreviewIdx(i) { const f = docsFiles[i]; if (f) docsPreview(f.url, f.name); }
+function docsDownloadIdx(i) { const f = docsFiles[i]; if (f) docsDownload(f.url, f.name); }
+function docsDeleteIdx(i) { const f = docsFiles[i]; if (f) docsDelete(f.key); }
+
+// Label one or more files (also opened automatically after an upload)
+function docsLabel(idxs, afterUpload) {
+  const files = idxs.map(i => docsFiles[i]).filter(Boolean);
+  if (!files.length) return;
+  document.getElementById('docs-label-modal')?.remove();
+  const used = [...new Set(Object.values(docsMeta).map(m => m.category).filter(Boolean))];
+  const allCats = [...DOC_CATS, ...used.filter(c => !DOC_CATS.includes(c))];
+  const row = (f, k) => { const m = docsMetaOf(f); return `<div class="docs-lbl-row">
+      <div class="docs-lbl-file">${getFileIcon(f.name)} ${docsEsc(f.name)}</div>
+      <input class="modal-input" id="dl-title-${k}" maxlength="120" placeholder="Title, e.g. Quotation lifting unit M133" value="${docsEsc(m.title || '')}">
+      <div style="display:flex;gap:8px">
+        <input class="modal-input" id="dl-cat-${k}" list="dl-cats" maxlength="40" placeholder="Category" value="${docsEsc(m.category || '')}" style="flex:1;min-width:0;box-sizing:border-box">
+      </div>
+      <textarea class="modal-input" id="dl-note-${k}" maxlength="500" rows="2" placeholder="Note (optional): PO no., machine, vendor..." style="resize:vertical">${docsEsc(m.note || '')}</textarea>
+    </div>`; };
+  const ov = document.createElement('div');
+  ov.id = 'docs-label-modal'; ov.className = 'docs-lbl-overlay';
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.innerHTML = `<div class="docs-lbl-box">
+    <div style="font-size:15px;font-weight:700;margin-bottom:4px">🏷 ${afterUpload ? 'Label uploaded files' : 'Label document'}</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:12px">Makes files easy to find with search and the category filter.${afterUpload ? ' You can skip this.' : ''}</div>
+    <datalist id="dl-cats">${allCats.map(c => `<option value="${docsEsc(c)}">`).join('')}</datalist>
+    <div class="docs-cat-pick">${allCats.map(c => `<button type="button" class="docs-chip" onclick="docsPickCat(${docsEsc(JSON.stringify(c))})">${docsEsc(c)}</button>`).join('')}</div>
+    ${files.length > 1 ? '<div style="font-size:11px;color:var(--text3);margin:-4px 0 10px">Tap a category above to set it for all files.</div>' : ''}
+    <div class="docs-lbl-rows">${files.map(row).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+      <button class="btn btn-ghost" onclick="document.getElementById('docs-label-modal').remove()">${afterUpload ? 'Skip' : 'Cancel'}</button>
+      <button class="btn btn-primary" id="dl-save">💾 Save</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#dl-save').onclick = () => docsSaveLabels(files);
+  setTimeout(() => document.getElementById('dl-title-0')?.focus(), 50);
+}
+function docsPickCat(c) { document.querySelectorAll('#docs-label-modal [id^="dl-cat-"]').forEach(el => { el.value = c; }); }
+
+async function docsSaveLabels(files) {
+  const btn = document.getElementById('dl-save'); if (btn) { btn.disabled = true; btn.textContent = '⏳ Saving...'; }
+  const col = docsMetaCol(docsProjId), ts = firebase.firestore.FieldValue.serverTimestamp();
+  try {
+    await Promise.all(files.map((f, k) => {
+      const v = id => (document.getElementById(`dl-${id}-${k}`)?.value || '').trim();
+      const d = { key: f.key, fileName: f.name, title: v('title').slice(0, 120), category: v('cat').slice(0, 40), note: v('note').slice(0, 500),
+        updatedBy: CU.uid, updatedByName: CUD?.name || CUD?.email || '', updatedAt: ts };
+      docsMeta[docsMetaId(f.key)] = { ...d, updatedAt: new Date() };
+      return col.doc(docsMetaId(f.key)).set(d, { merge: true });
+    }));
+    document.getElementById('docs-label-modal')?.remove();
+    docsRenderList(); showToast(`🏷 Label saved${files.length > 1 ? ` (${files.length} files)` : ''}`);
+  } catch (e) { if (btn) { btn.disabled = false; btn.textContent = '💾 Save'; } showToast('❌ Failed to save label: ' + e.message); }
 }
 
 function docsOpenPicker() { document.getElementById('docs-file-input').click(); }
@@ -5134,6 +5252,7 @@ function docsDrop(e) {
 async function docsUploadFiles(files) {
   if (!CP) return;
   const uploadList = document.getElementById('docs-upload-list');
+  const uploadedIdx = [];
   for (const file of files) {
     if (file.size > 50 * 1024 * 1024) { showToast(`❌ ${file.name} exceeds 50MB`); continue; }
     const pid = 'up_' + Date.now() + Math.random().toString(36).slice(2);
@@ -5163,13 +5282,10 @@ async function docsUploadFiles(files) {
       });
       if (result.error) throw new Error(result.error);
       bar.style.width = '100%'; pct.textContent = '✅';
-      const fileList = document.getElementById('docs-file-list');
-      const emptyEl = fileList.querySelector('.docs-empty');
-      if (emptyEl) emptyEl.remove();
-      fileList.insertAdjacentHTML('afterbegin', docsFileHTML({
-        key: result.key, name: file.name, size: file.size,
-        url: result.url, uploaded: new Date().toISOString(), uploadedBy: CUD?.name || ''
-      }));
+      docsFiles.push({ key: result.key, name: file.name, size: file.size,
+        url: result.url, uploaded: new Date().toISOString(), uploadedBy: CUD?.name || '' });
+      uploadedIdx.push(docsFiles.length - 1);
+      docsRenderList();
       setTimeout(() => div.remove(), 2000);
       showToast(`✅ ${file.name} uploaded`);
     } catch(e) {
@@ -5180,6 +5296,7 @@ async function docsUploadFiles(files) {
   }
   const inp = document.getElementById('docs-file-input');
   if (inp) inp.value = '';
+  if (uploadedIdx.length) docsLabel(uploadedIdx, true);
 }
 
 function docsDownload(url, name) {
@@ -5208,7 +5325,7 @@ function docsPreview(url, name) {
   document.body.appendChild(overlay);
 }
 
-async function docsDelete(key, safeKey) {
+async function docsDelete(key) {
   if (!confirm('Delete this file?')) return;
   try {
     const res = await fetch(`${WORKER_URL}/delete`, {
@@ -5218,13 +5335,11 @@ async function docsDelete(key, safeKey) {
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    const el = document.getElementById(`doc-${safeKey}`);
-    if (el) el.remove();
+    docsMetaCol(docsProjId).doc(docsMetaId(key)).delete().catch(() => {});
+    delete docsMeta[docsMetaId(key)];
+    docsFiles = docsFiles.filter(f => f.key !== key);
+    docsRenderList();
     showToast('🗑 File deleted');
-    const fileList = document.getElementById('docs-file-list');
-    if (fileList && !fileList.querySelector('.docs-item')) {
-      fileList.innerHTML = '<div class="docs-empty">No documents yet. Upload your first file!</div>';
-    }
   } catch(e) { showToast('❌ Failed to delete: ' + e.message); }
 }
 </script>
@@ -5423,7 +5538,8 @@ const AGENT_TOOL_DECLS = [
   { name: 'list_meetings', description: 'Minutes tab: meetings of the current project, newest first, with open action counts.', parameters: { type: 'object', properties: {
     search: { type: 'string', description: 'Text to find in the meeting title' }, limit: { type: 'integer', description: 'Default 15' } } } },
   { name: 'get_meeting', description: 'Minutes tab: one meeting with attendees, discussion items and action items (PIC, due, done).', parameters: { type: 'object', properties: { meeting_id: { type: 'string' } }, required: ['meeting_id'] } },
-  { name: 'list_docs', description: 'Docs tab: names, sizes, dates and uploaders of files in the current project. File contents cannot be read.', parameters: { type: 'object', properties: {} } },
+  { name: 'list_docs', description: 'Docs tab: files in the current project with name, title, category, note, size, date and uploader. File contents cannot be read.', parameters: { type: 'object', properties: {
+    search: { type: 'string', description: 'Words to find in name, title, category, note or uploader' }, category: { type: 'string', description: 'e.g. Quotation, Invoice, Drawing, Photo' } } } },
   { name: 'create_project', description: 'Propose a new project (same as the + New Project button). The user becomes its admin. Not saved until the user confirms. Tasks can only be added to the project that is open, so after it is created tell the user to open the new project from the sidebar before adding tasks to it.', parameters: { type: 'object', properties: {
     name: { type: 'string' }, color: { type: 'string', enum: ['blue','green','red','orange','purple','pink','teal','grey'], description: 'Default blue' },
     member_names: { type: 'array', items: { type: 'string' }, description: 'Other people to add as project members' },
@@ -5558,11 +5674,15 @@ async function agentRead(name, a) {
     return { total: list.length, meetings: list.slice(0, lim) };
   }
   if (name === 'list_docs') {
-    const res = await fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(CPid)}`);
+    const [res, metaSnap] = await Promise.all([fetch(`${WORKER_URL}/files?projectId=${encodeURIComponent(CPid)}`), docsMetaCol(CPid).get().catch(() => null)]);
     const data = await aiJson(res);
     if (data.error) throw new Error(data.error);
-    const files = (data.files || []).map(f => ({ name: f.name, size_kb: Math.round((f.size || 0) / 1024), uploaded: agentTsISO(f.uploaded), uploaded_by: gU(f.uploadedBy)?.name || '' }))
+    const meta = {}; (metaSnap?.docs || []).forEach(d => { meta[d.id] = d.data(); });
+    let files = (data.files || []).map(f => { const m = meta[docsMetaId(f.key)] || {};
+      return { name: docsCleanName(f.name), title: m.title || '', category: m.category || '', note: m.note || '', size_kb: Math.round((f.size || 0) / 1024), uploaded: agentTsISO(f.uploaded), uploaded_by: docsUploader(f.uploadedBy) }; })
       .sort((x, y) => String(y.uploaded || '').localeCompare(String(x.uploaded || '')));
+    if (a.category) { const c = String(a.category).toLowerCase(); files = files.filter(f => f.category.toLowerCase() === c); }
+    if (a.search) { const q = String(a.search).toLowerCase().split(/\s+/).filter(Boolean); files = files.filter(f => { const h = [f.name, f.title, f.category, f.note, f.uploaded_by].join(' ').toLowerCase(); return q.every(w => h.includes(w)); }); }
     return { total: files.length, files: files.slice(0, 100) };
   }
   throw new Error('Unknown tool ' + name);

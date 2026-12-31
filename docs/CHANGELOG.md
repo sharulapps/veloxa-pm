@@ -98,3 +98,11 @@ Features from Sharul's local `app.html` / `budget-excel.html`, merged on top of 
 
 - Every deletion of a task, subtask, sub-subtask or meeting minutes is now logged to the project's `activity` and notified, whoever deletes it. Before, only deletions by a manager, admin or project owner were logged and engineers/technicians left no trace.
 - Deletion notifications (including project deletion) now go to all members, the project creator and the person who deleted it (as their own record). Before, the deleter got nothing.
+
+## 2026-12-31 (Docs: labels and search)
+
+- Docs tab: each file can have a **title, category and note** ("🏷 Add label"). After an upload a label dialog opens for the new files (skippable, one tap sets the category for all). Labels are stored in Firestore `projects/{pid}/docMeta`.
+- Search box (name, title, category, note, uploader, date), category filter chips with counts (incl. "Unlabelled"), sort by newest / oldest / name / category.
+- Worker `/files` now asks R2 for custom metadata, so files show their original name (e.g. `LR LIFTING UNIT M133-V1.PDF` instead of `1789009357308_LR_20LIFTING_20UNIT_20M133-V1.PDF`) and the uploader. Works for files uploaded before this change too. Also pages through more than 1000 files. **Needs a Worker redeploy.**
+- File names with quotes or HTML no longer break the buttons (escaped, handlers use list index).
+- My Buddy `list_docs` returns title / category / note and can filter by search or category.
